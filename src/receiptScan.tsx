@@ -1,9 +1,10 @@
 import * as SecureStore from 'expo-secure-store';
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, Text, View } from 'react-native';
 import type { Receipt } from '../supabase/functions/_shared/receipt-v1';
 import type { Quota } from '../supabase/functions/_shared/quota';
 import { scanRequest } from './api';
+import { capacityAt, formatCapacity, formatMoment, nextChange, nextIncrease } from './receiptQuota';
 import { Icon, space, useShared } from './ui';
 
 type Response = { quota?: Quota; receipt?: Receipt; code?: string };
@@ -12,11 +13,19 @@ export function useReceiptScan(available: boolean, familyId: string) {
   const [offline, setOffline] = useState(false);
   const [problem, setProblem] = useState('');
   const cacheKey = 'receipt.quota.' + familyId;
+  const latest = useRef('');
   useEffect(() => {
     let active = true;
+    latest.current = '';
+    setQuota(undefined);
     void SecureStore.getItemAsync(cacheKey)
       .then((value) => {
-        if (active && value) setQuota((current) => current ?? (JSON.parse(value) as Quota));
+        if (!active || !value) return;
+        const cached = JSON.parse(value) as Quota;
+        if (cached.updatedAt > latest.current) {
+          latest.current = cached.updatedAt;
+          setQuota(cached);
+        }
       })
       .catch(() => {});
     return () => {
@@ -25,10 +34,15 @@ export function useReceiptScan(available: boolean, familyId: string) {
   }, [cacheKey]);
   const remember = useCallback(
     (value: Quota) => {
-      setQuota((current) => (current && current.updatedAt > value.updatedAt ? current : value));
-      void SecureStore.setItemAsync(cacheKey, JSON.stringify(value)).catch(() => {});
       setOffline(false);
       setProblem('');
+      // Answers can arrive out of order: an older one neither replaces the shown forecast nor the cache.
+      if (value.updatedAt <= latest.current) return;
+      latest.current = value.updatedAt;
+      setQuota(value);
+      // Keychain values stay small: the nearest schedule entries are enough for an offline estimate.
+      const cached = { ...value, schedule: value.schedule?.slice(0, 16) };
+      void SecureStore.setItemAsync(cacheKey, JSON.stringify(cached)).catch(() => {});
     },
     [cacheKey],
   );
@@ -49,11 +63,19 @@ export function useReceiptScan(available: boolean, familyId: string) {
       setOffline(true);
     }
   }, [available, remember]);
+  // The schedule moves the forecast on locally; the server is asked again when the app comes back to the
+  // foreground and every few minutes, to see scans made on the other phone.
   useEffect(() => {
     void refresh();
     if (!available) return;
-    const timer = setInterval(() => void refresh(), 30_000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => void refresh(), 300_000);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refresh();
+    });
+    return () => {
+      clearInterval(timer);
+      listener.remove();
+    };
   }, [available, refresh]);
 
   async function scan(requestId: string, image: string, mime: string) {
@@ -64,7 +86,7 @@ export function useReceiptScan(available: boolean, familyId: string) {
     if (result.receipt) return result.receipt;
     if (result.code === 'failed')
       throw new Error('Попередня спроба не завершилася. Виберіть фото ще раз, щоб повторити.');
-    if (result.code === 'exhausted') throw new Error('Сьогоднішній ліміт фото вичерпано.');
+    if (result.code === 'exhausted') throw new Error('Ліміт фото вичерпано. Перегляньте, коли він поновиться.');
     if (result.code === 'waiting' || result.code === 'processing' || result.code === 'limited')
       throw new Error('Зачекайте й повторіть запит.');
     if (result.code === 'setup') throw new Error('Розпізнавання ще не підключено.');
@@ -81,19 +103,40 @@ export function QuotaStatus({ scanner, details = false }: { scanner: Scan; detai
   const [now, setNow] = useState(Date.now);
   const quota = scanner.quota;
   const retry = Math.max(0, Math.ceil(((quota?.retryUntil ? Date.parse(quota.retryUntil) : 0) - now) / 1000));
+  // A short pause between scans counts down; a long one is a daily limit and is shown with its time.
+  const pause = retry > 0 && retry <= 300;
   useEffect(() => {
-    if (!quota?.retryUntil) return;
+    if (!pause) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
-  }, [quota?.retryUntil]);
-  const label = quota
-    ? quota.photos
-      ? `≈ ${quota.photos} фото доступно сьогодні для родини`
-      : retry > 0
+  }, [pause, quota?.retryUntil]);
+  const change = quota && nextChange(quota, now);
+  useEffect(() => {
+    setNow(Date.now());
+    if (!change) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(0, change - Date.now()) + 500, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [change, quota]);
+  const capacity = quota && capacityAt(quota, now);
+  const increase = quota && nextIncrease(quota, now);
+  const restored = quota?.blockedUntil ?? quota?.resetAt;
+  const label = capacity
+    ? capacity.low
+      ? `Доступно ще ${formatCapacity(capacity)} фото`
+      : pause
         ? 'Пауза між розпізнаваннями'
-        : 'Сьогоднішній ліміт фото вичерпано'
+        : 'Ліміт фото вичерпано'
     : scanner.problem || 'Перевіряємо ліміт фото…';
+  const recovery = !capacity
+    ? ''
+    : increase
+      ? capacity.low
+        ? `Наступне поповнення ${formatMoment(increase.at, now)}: +${increase.gain} фото.`
+        : `Перші фото повернуться ${formatMoment(increase.at, now)}.`
+      : !capacity.low && !pause && restored && Date.parse(restored) > now
+        ? `Ліміт поновиться ${formatMoment(Date.parse(restored), now)}.`
+        : '';
   return (
     <View style={{ gap: space[2] }}>
       <Pressable
@@ -106,16 +149,19 @@ export function QuotaStatus({ scanner, details = false }: { scanner: Scan; detai
         <Text style={[styles.label, { flex: 1 }]}>{label}</Text>
         <Icon name={open ? 'chevron-up' : 'information-circle-outline'} size={20} />
       </Pressable>
-      {retry > 0 && !scanner.offline && <Text style={styles.body}>Спробуйте через {retry} с</Text>}
+      {pause && !scanner.offline && <Text style={styles.body}>Спробуйте через {retry} с</Text>}
+      {!!recovery && <Text style={styles.body}>{recovery}</Text>}
       {scanner.offline && (
         <Text style={styles.body}>
           {quota ? 'Без мережі. Показано останню оцінку.' : 'Підключіться до мережі, щоб перевірити ліміт.'}
         </Text>
       )}
-      {open && quota && (
+      {open && quota && capacity && (
         <Text style={styles.body}>
-          Оновлено {new Date(quota.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}.
-          Довгі чеки можуть витрачати більше ліміту.
+          {capacity.low ? `У 9 випадках з 10 вийде не менше ${capacity.low} фото. ` : ''}
+          Невдалі й довгі чеки витрачають більше. Ліміт спільний для родини й повертається частинами через
+          24 години після кожного розпізнавання. Оновлено{' '}
+          {new Date(quota.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}.
         </Text>
       )}
     </View>

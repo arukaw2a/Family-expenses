@@ -156,3 +156,102 @@ test('receipt endpoint tells an unreadable image apart from missing setup', asyn
     delete globalThis.Deno;
   }
 });
+
+test('receipt endpoint reports usage to the ledger, answers with the forecast and spots daily limits', async (t) => {
+  const values = {
+    SUPABASE_URL: 'https://test.invalid',
+    SUPABASE_ANON_KEY: 'test-public',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-admin',
+    RECEIPT_FAMILY_ID: 'allowed-family',
+    GROQ_API_KEY: 'test-groq',
+  };
+  const receipt = {
+    documentType: 'receipt',
+    merchant: 'Магазин',
+    date: '2026-12-05',
+    currency: 'UAH',
+    total: '40.00',
+    items: [
+      { name: 'Хліб', amount: '20.00', category: 'groceries', quantity: null, unit: null },
+      { name: 'Молоко', amount: '20.00', category: 'groceries', quantity: null, unit: null },
+    ],
+    flags: [],
+  };
+  let handle, groq, finished;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'person' });
+    if (url.endsWith('/rest/v1/rpc/get_family')) return Response.json({ id: 'allowed-family' });
+    if (url.endsWith('/rpc/receipt_scan_ledger')) {
+      const body = JSON.parse(options.body);
+      assert.ok('p_usage' in body);
+      if (body.p_action === 'finish') finished = body;
+      const now = new Date().toISOString();
+      return Response.json({
+        state: body.p_action === 'claim' ? 'claimed' : 'status',
+        requests: 90,
+        tokens: 30000,
+        reserve: 8000,
+        history: [{ tokens: 3000, at: now, outcome: 'done' }],
+        releases: [{ at: new Date(Date.now() + 3_600_000).toISOString(), tokens: 9000, requests: 1 }],
+        updatedAt: now,
+      });
+    }
+    return groq();
+  });
+  Object.defineProperty(globalThis, 'Deno', {
+    configurable: true,
+    value: { env: { get: (name) => values[name] }, serve: (fn) => { handle = fn; } },
+  });
+  try {
+    await import('../supabase/functions/receipt-scan/index.ts?forecast');
+    const png = (await readFile(new URL('../supabase/functions/_shared/fixtures/bank-1.png', import.meta.url))).toString('base64');
+    const request = () =>
+      new Request('https://test.invalid/functions/v1/receipt-scan', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer user-jwt' },
+        body: JSON.stringify({ requestId: crypto.randomUUID(), mime: 'image/png', image: png }),
+      });
+    groq = () =>
+      Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(receipt) } }],
+        usage: { total_tokens: 3600, prompt_tokens: 2100, completion_tokens: 1500 },
+      });
+    const ok = await (await handle(request())).json();
+    assert.equal(finished.p_tokens, 3600);
+    assert.deepEqual(finished.p_usage, {
+      imageBytes: Buffer.from(png, 'base64').length,
+      promptTokens: 2100,
+      completionTokens: 1500,
+      items: 2,
+    });
+    assert.equal(ok.quota.photos, ok.quota.low);
+    assert.ok(ok.quota.low > 0 && ok.quota.low <= ok.quota.high);
+    assert.equal(ok.quota.schedule.length, 2, 'the hour-later release adds photos');
+
+    const status = await handle(new Request('https://test.invalid/functions/v1/receipt-scan', { headers: { Authorization: 'Bearer user-jwt' } }));
+    assert.equal((await status.json()).quota.photos, ok.quota.photos);
+
+    groq = () =>
+      Response.json(
+        { error: { message: 'Rate limit reached for model on tokens per day (TPD): Limit 500000, Used 499000, Requested 4000.' } },
+        { status: 429, headers: { 'retry-after': '3600', 'x-ratelimit-remaining-requests': '50' } },
+      );
+    const daily = await handle(request());
+    assert.equal(daily.status, 429);
+    assert.equal((await daily.json()).code, 'exhausted');
+    assert.equal(finished.p_usage.daily, true);
+    assert.equal(finished.p_retry_seconds, 3600);
+    assert.equal(finished.p_tokens, 0);
+
+    groq = () =>
+      Response.json(
+        { error: { message: 'Rate limit reached for model on tokens per minute (TPM): Limit 6000.' } },
+        { status: 429, headers: { 'retry-after': '7', 'x-ratelimit-remaining-requests': '50' } },
+      );
+    const minute = await handle(request());
+    assert.equal((await minute.json()).code, 'waiting');
+    assert.equal(finished.p_usage.daily, undefined);
+  } finally {
+    delete globalThis.Deno;
+  }
+});

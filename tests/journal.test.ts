@@ -432,6 +432,73 @@ test('two family accounts share local edits, retries, period totals and deletion
     await server.query('insert into auth.users values ($1)',[fresh]);
     await server.exec('set role authenticated');
     assert.equal((await query<Family>(fresh,'public.create_family($1)',['UTC'])).createdOn,todayIn('UTC'));
+
+    // Forecast migration: attempt history, growing reservation, release moments and Groq's daily block.
+    await server.exec('reset role');
+    await server.exec(await readFile(new URL('../supabase/migrations/20261208090000_receipt_forecast.sql', import.meta.url), 'utf8'));
+    await assert.rejects(server.query(`select ${ledgerExpr}`,params),/does not exist/);
+    type Forecast = {state:string; requests:number; tokens:number; reserve:number; blockedUntil:string|null;
+      history:{tokens:number; at:string; outcome:string}[]; releases:{at:string; tokens:number; requests:number}[]};
+    const forecastExpr = 'public.receipt_scan_ledger($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)';
+    await server.exec('set role authenticated');
+    await assert.rejects(query(alice,forecastExpr,[family.id,'status',null,null,null,null,null,null,null,10,100000,8000,null]),/permission denied/);
+    await server.exec('set role service_role');
+    const scans = (action:string, id:string|null, extra:{result?:unknown; tokens?:number|null; retry?:number|null; usage?:unknown} = {}) =>
+      query<Forecast>(alice,forecastExpr,[family.id,action,id,'photo',extra.result===undefined?null:JSON.stringify(extra.result),
+        extra.tokens??null,null,null,extra.retry??null,10,100000,8000,extra.usage===undefined?null:JSON.stringify(extra.usage)]);
+    const initial = await scans('status',null);
+    assert.equal(initial.reserve,8000);
+    const firstScan = randomUUID();
+    const claimedState = await scans('claim',firstScan);
+    assert.equal(claimedState.state,'claimed');
+    assert.equal(claimedState.tokens,initial.tokens - 8000);
+    assert.ok(claimedState.releases.some(row => row.tokens === 8000 && row.requests === 1));
+    const doneState = await scans('finish',firstScan,{result:{merchant:'Тест'},tokens:9500,usage:{promptTokens:6000,completionTokens:3500,imageBytes:120000,items:4}});
+    assert.equal(doneState.reserve,9500,'the reservation grows to the most expensive measured attempt');
+    assert.deepEqual(doneState.history[0],{tokens:9500,at:doneState.history[0].at,outcome:'done'});
+    await server.exec('reset role');
+    assert.deepEqual((await server.query('select outcome, tokens, prompt_tokens, completion_tokens, image_bytes, items from tracker_private.receipt_history where id = $1',[firstScan])).rows,
+      [{outcome:'done',tokens:9500,prompt_tokens:6000,completion_tokens:3500,image_bytes:120000,items:4}]);
+    await server.exec('set role service_role');
+
+    // An unreadable photo keeps the reservation charged and is remembered apart from a plain failure.
+    const unreadableScan = randomUUID();
+    assert.equal((await scans('claim',unreadableScan)).state,'claimed');
+    const afterUnreadable = await scans('finish',unreadableScan,{usage:{unreadable:true,imageBytes:1000}});
+    assert.deepEqual(afterUnreadable.history[0],{tokens:9500,at:afterUnreadable.history[0].at,outcome:'unreadable'});
+
+    // An attempt that never finished becomes a failure with its reservation.
+    const staleScan = randomUUID();
+    assert.equal((await scans('claim',staleScan)).state,'claimed');
+    await server.exec('reset role');
+    await server.query("update tracker_private.receipt_requests set created_at = now() - interval '2 minutes' where id = $1",[staleScan]);
+    await server.query("insert into tracker_private.receipt_history (family_id,id,created_at,outcome,tokens) values ($1,$2,now() - interval '121 days','done',4000)",[family.id,randomUUID()]);
+    await server.exec('set role service_role');
+    const afterStale = await scans('status',null);
+    assert.equal(afterStale.history.find(row => row.outcome === 'failed')?.tokens,9500);
+    assert.equal(afterStale.history.length,3,'attempts older than 120 days are forgotten');
+
+    // Groq refused before inference: nothing is spent, the attempt is not a cost sample.
+    const limitedScan = randomUUID();
+    assert.equal((await scans('claim',limitedScan)).state,'claimed');
+    const refusedState = await scans('finish',limitedScan,{tokens:0,retry:30});
+    assert.equal(refusedState.history.length,3);
+    assert.ok(refusedState.releases.some(row => row.tokens === 0 && row.requests === 0));
+    assert.equal(refusedState.blockedUntil,null);
+
+    // A daily limit from Groq blocks every claim until its retry time.
+    await server.exec('reset role');
+    await server.query('update tracker_private.receipt_limits set retry_until = null where family_id = $1',[family.id]);
+    await server.exec('set role service_role');
+    const dailyScan = randomUUID();
+    assert.equal((await scans('claim',dailyScan)).state,'claimed');
+    const blockedState = await scans('finish',dailyScan,{tokens:0,retry:3600,usage:{daily:true}});
+    assert.ok(Date.parse(blockedState.blockedUntil!) > Date.now() + 3500_000);
+    await server.exec('reset role');
+    await server.query('update tracker_private.receipt_limits set retry_until = null where family_id = $1',[family.id]);
+    await server.exec('set role service_role');
+    assert.equal((await scans('claim',randomUUID())).state,'exhausted');
+    await server.exec('reset role');
   } finally {
     first.db.close();
     second.db.close();

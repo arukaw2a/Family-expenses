@@ -5,7 +5,6 @@ import { URL } from 'node:url';
 import { allocate, parseMinor, paymentCandidates, pricedPurchase, searchPurchases } from '../src/purchase.ts';
 import { exchangeRate } from '../src/exchange.ts';
 import { validateReceipt } from '../supabase/functions/_shared/receipt-v1.ts';
-import { estimatePhotos } from '../supabase/functions/_shared/quota.ts';
 import type { Expense } from '../src/domain.ts';
 
 const today = '2026-12-05';
@@ -97,12 +96,6 @@ test('live monobank conversion uses the EUR sell rate and cross rates in the cor
   );
   assert.equal((await exchangeRate('JPY'))?.eurPerUnit, '0.005000000000');
   assert.equal((await exchangeRate('JPY'))?.source, 'NBU');
-});
-test('photo estimates respect both limits and choose the 75th-percentile usage', () => {
-  assert.equal(estimatePhotos(1000, 200000, []), 50);
-  assert.equal(estimatePhotos(2, 200000, []), 2);
-  assert.equal(estimatePhotos(15, 10000, [2050, 3000, 3500, 5000, 6900]), 2);
-  assert.equal(estimatePhotos(0, 200000, []), 0);
 });
 test('monobank adapter returns completed debits and sends the token only to monobank', async (t) => {
   const { monoEntries } = await import('../src/importServices.ts');

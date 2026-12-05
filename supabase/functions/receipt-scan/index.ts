@@ -1,6 +1,7 @@
 import { validateReceipt } from '../_shared/receipt-v1.ts';
 import { receiptCompletion } from '../_shared/groq.ts';
-import { estimatePhotos, reservation } from '../_shared/quota.ts';
+import { forecast, reservation } from '../_shared/quota.ts';
+import type { Ledger as Forecast } from '../_shared/quota.ts';
 import type { Receipt } from '../_shared/receipt-v1.ts';
 
 const url = Deno.env.get('SUPABASE_URL');
@@ -21,16 +22,7 @@ const dailyRequests = Number(Deno.env.get('GROQ_DAILY_REQUESTS') ?? 1000);
 const dailyTokens = Number(Deno.env.get('GROQ_DAILY_TOKENS') ?? 200000);
 const response = (status: number, body: unknown) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
-type Ledger = {
-  state: string;
-  result: Receipt | null;
-  requests: number;
-  tokens: number;
-  samples: number[];
-  updatedAt: string;
-  retryUntil?: string;
-  resetAt?: string;
-};
+type Ledger = Forecast & { state: string; result: Receipt | null };
 async function ledger(action: string, extra: Record<string, unknown> = {}): Promise<Ledger> {
   const request = await fetch(url + '/rest/v1/rpc/receipt_scan_ledger', {
     method: 'POST',
@@ -48,20 +40,15 @@ async function ledger(action: string, extra: Record<string, unknown> = {}): Prom
       p_daily_requests: dailyRequests,
       p_daily_tokens: dailyTokens,
       p_reserve: reservation,
+      p_usage: null,
       ...extra,
     }),
   });
   if (!request.ok) throw new Error('ledger');
   return request.json();
 }
-function quota(data: Ledger) {
-  return {
-    photos: data.tokens < reservation ? 0 : estimatePhotos(data.requests, data.tokens, data.samples),
-    updatedAt: data.updatedAt,
-    retryUntil: data.retryUntil,
-    resetAt: data.resetAt,
-  };
-}
+const quota = (data: Ledger) => forecast(data);
+const count = (value: unknown) => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null);
 function seconds(value: string | null) {
   if (!value) return null;
   if (/^\d+$/.test(value)) return Math.min(Number(value), 86400);
@@ -159,6 +146,10 @@ Deno.serve(async (req) => {
     let retry: number | null = null;
     let status = 502;
     let code = 'unreadable';
+    const usage: Record<string, unknown> = {
+      // Decoded size of the photo: the model's image tokens grow with it.
+      imageBytes: Math.floor((image.length * 3) / 4) - (image.endsWith('==') ? 2 : image.endsWith('=') ? 1 : 0),
+    };
     try {
       const answer = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
@@ -173,18 +164,29 @@ Deno.serve(async (req) => {
         retry = seconds(answer.headers.get('retry-after')) ?? 30;
         used = 0;
         status = 429;
-        code = remaining === 0 ? 'exhausted' : 'waiting';
+        // Groq names the limit it hit: a daily one (tokens or requests per day) blocks scans until the retry time.
+        const message = String((await answer.json().catch(() => null))?.error?.message ?? '');
+        const daily = remaining === 0 || /per day|\((TPD|RPD)\)/i.test(message);
+        if (daily) usage.daily = true;
+        code = daily ? 'exhausted' : 'waiting';
       } else if (answer.ok) {
         const payload = await answer.json();
-        if (Number.isSafeInteger(payload.usage?.total_tokens)) used = payload.usage.total_tokens;
+        if (count(payload.usage?.total_tokens) !== null) used = payload.usage.total_tokens;
+        usage.promptTokens = count(payload.usage?.prompt_tokens);
+        usage.completionTokens = count(payload.usage?.completion_tokens);
+        // The model answered: until the answer validates, the attempt counts as an unreadable photo.
+        usage.unreadable = true;
         const choice = payload.choices?.[0];
         if (choice?.finish_reason === 'stop' && !choice.message?.refusal) {
           result = validateReceipt(JSON.parse(choice.message.content));
+          delete usage.unreadable;
+          usage.items = result.items.length;
           status = 200;
         }
       } else if (answer.status === 400) {
         // An image the model cannot read or an answer outside the schema. Tokens may already be spent,
         // so the reservation stays charged and the person is asked for another photo.
+        usage.unreadable = true;
         status = 422;
       } else if ([401, 403, 404].includes(answer.status)) {
         used = 0;
@@ -201,6 +203,7 @@ Deno.serve(async (req) => {
       p_remaining: remaining,
       p_reset_seconds: reset,
       p_retry_seconds: retry,
+      p_usage: usage,
     });
     return response(status, result ? { receipt: result, quota: quota(updated) } : { code, quota: quota(updated) });
   } catch {
