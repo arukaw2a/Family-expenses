@@ -1,9 +1,10 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import type { ComponentRef, ReactNode, Ref } from 'react';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
-import { displayDate } from './domain';
-import { Chip, Icon, space, useShared, usePalette } from './ui';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { categories, categoryIds, displayDate, subcategories, subcategoryIds } from './domain';
+import type { Category, Subcategory } from './domain';
+import { alpha, CategoryIcon, Chip, Icon, radius, space, SubcategoryIcon, type, useShared, usePalette } from './ui';
 
 export function Field({
   label,
@@ -34,7 +35,7 @@ export function Field({
 
   return (
     <View style={{ gap: space[2] }}>
-      <Text style={s.label}>{label}</Text>
+      <Text style={[type.label, { color: c.onSurfaceMuted, fontSize: 15 }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         accessibilityHint={error || help}
@@ -81,11 +82,11 @@ export function Options<K extends string>({
   label: string;
   leading?: (key: K) => ReactNode;
 }) {
-  const s = useShared();
+  const c = usePalette();
 
   return (
     <View style={{ gap: space[2] }} accessibilityRole="radiogroup" accessibilityLabel={label || undefined}>
-      {!!label && <Text style={s.label}>{label}</Text>}
+      {!!label && <Text style={[type.label, { color: c.onSurfaceMuted, fontSize: 15 }]}>{label}</Text>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
         {(Object.keys(choices) as K[]).map((key) => (
           <Chip
@@ -101,7 +102,7 @@ export function Options<K extends string>({
   );
 }
 
-/** The amount of a purchase: big tabular digits, the currency as a button when it can change. */
+/** The amount of a purchase on a butter card: big tabular digits, the currency as a pill when it can change. */
 export function AmountInput({
   label = 'Сума',
   value,
@@ -128,51 +129,45 @@ export function AmountInput({
   const s = useShared();
   const c = usePalette();
   const [focused, setFocused] = useState(false);
-  const symbol = currency === 'EUR' ? '€ ' : '';
-  const shown = currency ? symbol + currency : 'Валюта';
+  const shown = currency === 'EUR' ? '€ EUR' : currency || 'Валюта';
   return (
     <View style={{ gap: space[2] }}>
-      <Text style={s.label}>{label}</Text>
       <View
         style={[
           {
-            minHeight: 76,
-            borderRadius: 16,
-            backgroundColor: c.surface,
-            borderWidth: 1,
-            borderColor: c.outline,
-            flexDirection: 'row',
-            alignItems: 'center',
+            borderRadius: radius.xl,
+            backgroundColor: c.warningContainer,
+            paddingVertical: space[4],
             paddingHorizontal: space[4],
-            gap: space[2],
+            alignItems: 'center',
+            gap: space[1],
+            borderWidth: 2,
+            borderColor: c.warningContainer,
           },
-          focused && { borderWidth: 2, borderColor: c.primary, paddingHorizontal: space[4] - 1 },
-          !!error && { borderWidth: 2, borderColor: c.error, paddingHorizontal: space[4] - 1 },
+          focused && { borderColor: c.primary },
+          !!error && { borderColor: c.error },
         ]}
       >
-        <TextInput
-          ref={inputRef}
-          accessibilityLabel={currency ? label + ', ' + currency : label}
-          accessibilityHint={error || help}
-          autoFocus={autoFocus}
-          keyboardType="decimal-pad"
-          value={value}
-          onChangeText={onChange}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          maxLength={12}
-          placeholder="0,00"
-          placeholderTextColor={c.onSurfaceMuted}
-          style={{
-            flex: 1,
-            minHeight: 70,
-            color: c.onSurface,
-            fontSize: 36,
-            fontWeight: '700',
-            letterSpacing: -1,
-            fontVariant: ['tabular-nums'],
-          }}
-        />
+        <Text style={[type.label, { color: c.onSurfaceMuted }]}>{label}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' }}>
+          <TextInput
+            ref={inputRef}
+            accessibilityLabel={currency ? label + ', ' + currency : label}
+            accessibilityHint={error || help}
+            autoFocus={autoFocus}
+            keyboardType="decimal-pad"
+            value={value}
+            onChangeText={onChange}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            maxLength={12}
+            placeholder="0,00"
+            placeholderTextColor={alpha(c.onSurface, 0.35)}
+            cursorColor={c.primary}
+            selectionColor={alpha(c.primary, 0.3)}
+            style={[type.amountInput, { flex: 1, color: c.onSurface, textAlign: 'center', paddingVertical: 0 }]}
+          />
+        </View>
         {onCurrencyPress ? (
           <Pressable
             accessibilityRole="button"
@@ -180,24 +175,83 @@ export function AmountInput({
             accessibilityState={{ expanded: currencyOpen }}
             onPress={onCurrencyPress}
             style={{
-              minHeight: 48,
-              borderRadius: 12,
+              minHeight: 40,
+              borderRadius: radius.full,
               paddingLeft: space[3],
               paddingRight: space[2],
-              backgroundColor: c.surfaceDim,
+              backgroundColor: c.surface,
               flexDirection: 'row',
               alignItems: 'center',
               gap: space[1],
             }}
           >
-            <Text style={[s.label, { fontWeight: '700' }]}>{shown}</Text>
-            <Icon name={currencyOpen ? 'chevron-up' : 'chevron-down'} size={20} />
+            <Text style={[type.label, { color: c.onSurface }]}>{shown}</Text>
+            <Icon name={currencyOpen ? 'chevron-up' : 'chevron-down'} size={18} />
           </Pressable>
         ) : (
-          <Text style={[s.label, { fontWeight: '700', color: c.onSurfaceMuted }]}>{shown}</Text>
+          <Text style={[type.label, { color: c.onSurfaceMuted }]}>{shown}</Text>
         )}
       </View>
       {error ? <FieldError text={error} /> : help ? <Text style={[s.error, { color: c.onSurfaceMuted }]}>{help}</Text> : null}
+    </View>
+  );
+}
+
+/** Categories as a grid of illustrated tiles: as many columns as fit, never narrower than 76 dp. */
+export function CategoryGrid({ value, select, label = 'Категорія' }: {
+  value: Category | ''; select: (category: Category) => void; label?: string;
+}) {
+  const c = usePalette();
+  const [width, setWidth] = useState(0);
+  const gap = space[2];
+  const columns = Math.max(3, Math.floor((width + gap) / (76 + gap)));
+  const tile = width ? (width - gap * (columns - 1)) / columns : 76;
+  return (
+    <View style={{ gap: space[2] }}>
+      <Text style={[type.label, { color: c.onSurfaceMuted, fontSize: 15 }]}>{label}</Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel={label}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+        {categoryIds.map((key) => {
+          const selected = value === key;
+          return (
+            <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+              accessibilityLabel={categories[key]} onPress={() => select(key)}
+              style={({ pressed }) => [{
+                width: tile, minHeight: 88, borderRadius: 20, alignItems: 'center', justifyContent: 'center', gap: 2,
+                paddingTop: space[2] + 2, paddingBottom: space[2], paddingHorizontal: space[1],
+                backgroundColor: selected ? c.primaryContainer : pressed ? c.surfaceDim : c.surface,
+                borderWidth: 2, borderColor: selected ? c.primary : c.surface,
+              }]}>
+              <CategoryIcon category={key} size={42} />
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
+                style={[type.micro, { color: selected ? c.onPrimaryContainer : c.onSurface, textAlign: 'center' }]}>
+                {categories[key]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Optional grocery subcategory as a row of illustrated pills; pressing the chosen one clears it. */
+export function SubcategoryPicker({ value, select, label = 'Підкатегорія, якщо хочете' }: {
+  value: Subcategory | ''; select: (subcategory: Subcategory | '') => void; label?: string;
+}) {
+  const c = usePalette();
+  return (
+    <View style={{ gap: space[2] }}>
+      <Text style={[type.label, { color: c.onSurfaceMuted, fontSize: 15 }]}>{label}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2] }}
+        accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {subcategoryIds.map((key) => (
+          <Chip key={key} label={subcategories[key]} selected={value === key}
+            leading={<SubcategoryIcon subcategory={key} size={30} />}
+            onPress={() => select(value === key ? '' : key)} />
+        ))}
+      </ScrollView>
     </View>
   );
 }
@@ -224,21 +278,24 @@ export function DateField({
   max: string;
   onChange: (date: string) => void;
 }) {
-  const s = useShared();
+  const c = usePalette();
   const [open, setOpen] = useState(false);
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const shown = !valid ? 'Виберіть дату' : value === max ? 'Сьогодні' : displayDate(value, value.slice(0, 4) !== max.slice(0, 4));
   return (
-    <View style={{ gap: space[2] }}>
-      <Text style={s.label}>{label}</Text>
+    <View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label + ', ' + (valid ? displayDate(value) : 'не вибрано')}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(!open)}
-        style={[s.input, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+        style={({ pressed }) => [{
+          minHeight: 48, borderRadius: radius.full, paddingHorizontal: space[4], flexDirection: 'row', alignItems: 'center',
+          gap: space[2], backgroundColor: pressed ? c.surfaceDim : c.surface, borderWidth: 1.5, borderColor: c.outlineVariant,
+        }]}
       >
-        <Text style={s.text}>{valid ? displayDate(value) : 'Виберіть дату'}</Text>
-        <Icon name="calendar-outline" />
+        <Icon name="calendar-outline" size={20} tint={c.onSurfaceMuted} />
+        <Text style={[type.label, { color: valid ? c.onSurface : c.onSurfaceMuted }]}>{shown}</Text>
       </Pressable>
       {open && (
         <DateTimePicker

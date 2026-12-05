@@ -15,7 +15,8 @@ select migration, applied from (values
   (6, '20261206090000_sync_reliability', coalesce(
       pg_get_functiondef(to_regprocedure('public.sync_family_expenses(uuid,bigint,jsonb)')) like '%has_more%', false)),
   (7, '20261207090000_family_created', exists (select 1 from information_schema.columns
-      where table_schema = 'tracker_private' and table_name = 'families' and column_name = 'created_at'))
+      where table_schema = 'tracker_private' and table_name = 'families' and column_name = 'created_at')),
+  (8, '20261208090000_categories', to_regprocedure('tracker_private.valid_subcategory(text,jsonb)') is not null)
 ) as status(step, migration, applied)
 order by step;
 

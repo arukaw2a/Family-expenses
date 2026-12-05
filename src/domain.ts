@@ -2,14 +2,46 @@ import type { Purchase } from './purchase.ts';
 
 export const categories = {
   groceries: 'Продукти',
+  cafe: 'Кафе',
   home: 'Дім',
+  bills: 'Рахунки',
   transport: 'Транспорт',
+  health: 'Здоров’я',
+  kids: 'Діти',
+  clothes: 'Одяг',
   leisure: 'Дозвілля',
+  pets: 'Тварини',
+  beauty: 'Краса',
+  travel: 'Подорожі',
+  gifts: 'Подарунки',
   other: 'Інше',
 } as const;
-
 export type Category = keyof typeof categories;
-export type Period = 'day' | 'week' | 'month';
+export const categoryIds = Object.keys(categories) as Category[];
+/** A category from storage or the network: an id this version does not know reads as «Інше». */
+export function knownCategory(value: unknown): Category {
+  return typeof value === 'string' && Object.hasOwn(categories, value) ? (value as Category) : 'other';
+}
+
+/** Grocery subcategories. Household chemicals belong to «Дім», not here. */
+export const subcategories = {
+  produce: 'Овочі й фрукти',
+  meat: 'М’ясо й риба',
+  dairy: 'Молочне й яйця',
+  bakery: 'Хліб і випічка',
+  pantry: 'Бакалія',
+  sweets: 'Солодощі й снеки',
+  drinks: 'Напої',
+  frozen: 'Заморожене',
+  other: 'Інші продукти',
+} as const;
+export type Subcategory = keyof typeof subcategories;
+export const subcategoryIds = Object.keys(subcategories) as Subcategory[];
+export function knownSubcategory(value: unknown): Subcategory | undefined {
+  return typeof value === 'string' && Object.hasOwn(subcategories, value) ? (value as Subcategory) : undefined;
+}
+
+export type Period = 'day' | 'week' | 'month' | 'year';
 // createdOn (YYYY-MM-DD in the family's time zone) is missing from servers before the family_created migration.
 export type Family = { id: string; timeZone: string; createdOn?: string };
 export const units = { pcs: "шт", kg: "кг", g: "г", l: "л", ml: "мл", m: "м", pack: "уп" } as const;
@@ -43,9 +75,16 @@ export function parseEuros(input: string): number | null {
   return cents > 0 && cents <= MAX_AMOUNT_CENTS ? cents : null;
 }
 
-const euros = new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'EUR' });
+// Ukrainian CLDR data writes the euro as «EUR»; the app shows the familiar sign after the number.
+const euros = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function formatEuros(cents: number) {
-  return euros.format(cents / 100);
+  return euros.format(cents / 100) + '\u00a0€';
+}
+
+const roundEuros = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 });
+/** Whole euros for compact places: category bubbles and chart labels. */
+export function formatEurosShort(cents: number) {
+  return roundEuros.format(Math.round(cents / 100)) + '\u00a0€';
 }
 
 export function todayIn(timeZone: string, now = new Date()): string {
@@ -69,6 +108,10 @@ function shiftDays(date: Date, amount: number) {
   return shifted;
 }
 
+function yearStart(date: Date, shift = 0) {
+  return new Date(Date.UTC(date.getUTCFullYear() + shift, 0, 1, 12));
+}
+
 function monthStart(date: Date, shift = 0) {
   const shifted = new Date(date);
   shifted.setUTCDate(1);
@@ -78,6 +121,9 @@ function monthStart(date: Date, shift = 0) {
 
 export function dateRange(anchor: string, period: Period, offset = 0) {
   const date = utcDate(anchor);
+  if (period === 'year') {
+    return { start: isoDay(yearStart(date, offset)), end: isoDay(yearStart(date, offset + 1)) };
+  }
   if (period === 'month') {
     return { start: isoDay(monthStart(date, offset)), end: isoDay(monthStart(date, offset + 1)) };
   }
@@ -91,6 +137,7 @@ export function dateRange(anchor: string, period: Period, offset = 0) {
 export function offsetForDate(anchor: string, period: Period, target: string) {
   const current = utcDate(dateRange(anchor, period).start);
   const desired = utcDate(dateRange(target, period).start);
+  if (period === 'year') return desired.getUTCFullYear() - current.getUTCFullYear();
   if (period === 'month') {
     return (desired.getUTCFullYear() - current.getUTCFullYear()) * 12 + desired.getUTCMonth() - current.getUTCMonth();
   }
@@ -133,7 +180,24 @@ export function displayDate(value: string, withYear = true) {
   }).format(utcDate(value));
 }
 
+/** «Сьогодні, субота», «Учора, пʼятниця», «3 грудня, четвер». */
+export function dayLabel(value: string, today: string) {
+  const weekday = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', timeZone: 'UTC' }).format(utcDate(value));
+  if (value === today) return 'Сьогодні, ' + weekday;
+  if (value === isoDay(shiftDays(utcDate(today), -1))) return 'Учора, ' + weekday;
+  return displayDate(value, value.slice(0, 4) !== today.slice(0, 4)) + ', ' + weekday;
+}
+
+/** Short month names for chart axes: «січ», «лют». */
+export function monthLetters(narrow: boolean) {
+  const format = new Intl.DateTimeFormat('uk-UA', { month: narrow ? 'narrow' : 'short', timeZone: 'UTC' });
+  return Array.from({ length: 12 }, (_, month) =>
+    format.format(new Date(Date.UTC(2026, month, 15))).replace('.', ''),
+  );
+}
+
 export function displayPeriod(range: { start: string; end: string }, period: Period) {
+  if (period === 'year') return range.start.slice(0, 4) + ' рік';
   if (period === 'month') {
     const label = new Intl.DateTimeFormat('uk-UA', {
       month: 'long', year: 'numeric', timeZone: 'UTC',
@@ -161,7 +225,8 @@ export function mergeExpenses(remote: RemoteExpense[], pending: Operation[]): Ex
       if (operation.mergeExpenseId) expenses.delete(operation.mergeExpenseId);
       const current = expenses.get(operation.expenseId);
       if (operation.kind === 'create' || current) {
-        const { amountCents, category, spentOn, note } = operation;
+        const { amountCents, spentOn, note } = operation;
+        const category = knownCategory(operation.category);
         expenses.set(operation.expenseId, {
           id: operation.expenseId, amountCents, category, spentOn, note,
           purchase: operation.purchase ?? current?.purchase,
@@ -178,19 +243,48 @@ export function mergeExpenses(remote: RemoteExpense[], pending: Operation[]): Ex
   );
 }
 
+function zeroes<K extends string>(keys: K[]) {
+  return Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
+}
+
+/** What a purchase cost per category and grocery subcategory, in euro cents. */
+export function expenseParts(item: ExpenseFields) {
+  const lines = item.purchase?.lines;
+  if (lines?.length) {
+    return lines.map((line) => ({
+      category: knownCategory(line.category),
+      subcategory: knownSubcategory(line.subcategory),
+      cents: line.euroCents,
+    }));
+  }
+  return [{ category: knownCategory(item.category), subcategory: knownSubcategory(item.purchase?.subcategory), cents: item.amountCents }];
+}
+
 export function summarizePeriod(expenses: Expense[], range: { start: string; end: string }) {
   const items: Expense[] = [];
-  const byCategory: Record<Category, number> = { groceries: 0, home: 0, transport: 0, leisure: 0, other: 0 };
+  const byCategory = zeroes(categoryIds);
+  const bySubcategory = zeroes(subcategoryIds);
   let cents = 0;
   for (const item of expenses) {
     if (item.spentOn < range.start || item.spentOn >= range.end) continue;
     items.push(item);
     cents += item.amountCents;
-    if (item.purchase?.lines.length) {
-      for (const line of item.purchase.lines) byCategory[line.category] += line.euroCents;
-    } else byCategory[item.category] += item.amountCents;
+    for (const part of expenseParts(item)) {
+      byCategory[part.category] += part.cents;
+      if (part.category === 'groceries') bySubcategory[part.subcategory ?? 'other'] += part.cents;
+    }
   }
-  return { items, cents, byCategory };
+  return { items, cents, byCategory, bySubcategory };
+}
+
+/** Totals for the twelve months of the year that starts on yearStart (YYYY-01-01). */
+export function monthlyTotals(expenses: Expense[], yearStart: string) {
+  const year = yearStart.slice(0, 4);
+  const months = Array<number>(12).fill(0);
+  for (const item of expenses) {
+    if (item.spentOn.slice(0, 4) === year) months[Number(item.spentOn.slice(5, 7)) - 1] += item.amountCents;
+  }
+  return months;
 }
 
 export function mergeBudgetRules(remote: BudgetRule[], pending: BudgetOperation[]): BudgetRule[] {

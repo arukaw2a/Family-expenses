@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { URL } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { adjacentOffsets, availableOffsets, dateRange, displayPeriod, focusMonth, monthlyBudget, offsetForDate, parseEuros, summarizePeriod, todayIn } from '../src/domain.ts';
+import { adjacentOffsets, availableOffsets, dateRange, displayPeriod, focusMonth, monthlyBudget, monthlyTotals, offsetForDate, parseEuros, summarizePeriod, todayIn } from '../src/domain.ts';
 import type { BudgetOperation, Family, JournalSyncResponse, Operation, SyncResponse } from '../src/domain.ts';
 import { LocalStore } from '../src/localStore.ts';
 import type { SqlDatabase, SqlValue, SyncBatch } from '../src/localStore.ts';
@@ -160,7 +160,9 @@ test('two family accounts share local edits, retries, period totals and deletion
     for (const period of ['day', 'week', 'month'] as const) {
       const summary = summarizePeriod(offline.expenses, dateRange(today, period));
       assert.equal(summary.cents, 2770);
-      assert.deepEqual(summary.byCategory, { groceries: 2450, home: 0, transport: 320, leisure: 0, other: 0 });
+      assert.equal(summary.byCategory.groceries, 2450);
+      assert.equal(summary.byCategory.transport, 320);
+      assert.equal(Object.values(summary.byCategory).reduce((sum, value) => sum + value, 0), 2770);
     }
     assert.deepEqual((await second.store.readJournal(bob, family.id)).expenses, []);
 
@@ -432,6 +434,37 @@ test('two family accounts share local edits, retries, period totals and deletion
     await server.query('insert into auth.users values ($1)',[fresh]);
     await server.exec('set role authenticated');
     assert.equal((await query<Family>(fresh,'public.create_family($1)',['UTC'])).createdOn,todayIn('UTC'));
+
+    // Fourteen categories and grocery subcategories: the old server rejects a café, the new one accepts it.
+    const cafePurchase = {merchant:'Кав’ярня',currency:'EUR',originalMinor:450,rate:null,lines:[
+      {name:'Капучино',originalMinor:300,euroCents:300,category:'cafe' as const,measure:null},
+      {name:'Круасан',originalMinor:150,euroCents:150,category:'groceries' as const,subcategory:'bakery' as const,measure:null},
+    ]};
+    const cafe = {...transport,id:randomUUID(),expenseId:randomUUID(),amountCents:450,category:'cafe' as const,purchase:cafePurchase};
+    await first.store.enqueue(alice,family.id,cafe);
+    assert.deepEqual((await syncV4(first.store,alice)).rejected,[cafe.id]);
+    await server.exec('reset role');
+    await server.exec(await readFile(new URL('../supabase/migrations/20261208090000_categories.sql', import.meta.url), 'utf8'));
+    await server.exec('set role authenticated');
+    const cafeAgain = {...cafe,id:randomUUID(),expenseId:randomUUID()};
+    await first.store.enqueue(alice,family.id,cafeAgain);
+    const accepted = await syncV4(first.store,alice);
+    assert.equal(accepted.rejected,undefined);
+    const synced = (await first.store.readJournal(alice,family.id)).expenses.find(row => row.id === cafeAgain.expenseId);
+    assert.equal(synced?.pending,false);
+    assert.equal(synced?.purchase?.lines[1].subcategory,'bakery');
+    const totals = summarizePeriod(synced ? [synced] : [],dateRange(today,'month'));
+    assert.equal(totals.byCategory.cafe,300);
+    assert.equal(totals.bySubcategory.bakery,150);
+    // A subcategory belongs only to groceries and only to the known list.
+    for (const line of [
+      {name:'Кава',originalMinor:450,euroCents:450,category:'cafe',subcategory:'drinks',measure:null},
+      {name:'Кава',originalMinor:450,euroCents:450,category:'groceries',subcategory:'coffee',measure:null},
+    ]) {
+      const wrong = {...cafe,id:randomUUID(),expenseId:randomUUID(),purchase:{...cafePurchase,lines:[line]}} as unknown as Operation;
+      await first.store.enqueue(alice,family.id,wrong);
+      assert.deepEqual((await syncV4(first.store,alice)).rejected,[wrong.id]);
+    }
   } finally {
     first.db.close();
     second.db.close();
@@ -516,6 +549,31 @@ test('the journal moves only between the creation period, periods with records a
   assert.equal(focusMonth('2026-11-30','week',0).start,'2026-11-01');
   assert.equal(focusMonth(today,'day',-20).start,'2026-11-01');
   assert.equal(focusMonth(today,'month',-1).start,'2026-11-01');
+  // Years: the current one, the creation year and years with records.
+  assert.deepEqual(availableOffsets(today,'year','2026-12-04',[...dates,'2024-05-01']),[-2,0]);
+  assert.deepEqual(dateRange(today,'year',-1),{start:'2025-01-01',end:'2026-01-01'});
+  assert.equal(displayPeriod(dateRange(today,'year'),'year'),'2026 рік');
+  // The budget of a past year follows its December, of this year the current month.
+  assert.equal(focusMonth(today,'year',-1).start,'2025-12-01');
+  assert.equal(focusMonth(today,'year',0).start,'2026-12-01');
+});
+
+test('year totals per month and purchases without lines keep their grocery subcategory', () => {
+  const row = (spentOn: string, amountCents: number, subcategory?: 'dairy') => ({
+    id: randomUUID(), revision: 1, pending: false, amountCents, category: 'groceries' as const, spentOn, note: '',
+    purchase: { merchant: '', currency: 'EUR', originalMinor: amountCents, rate: null, lines: [], subcategory },
+  });
+  const rows = [row('2026-01-31', 100), row('2026-12-01', 250, 'dairy'), row('2025-12-31', 999)];
+  const months = monthlyTotals(rows, '2026-01-01');
+  assert.equal(months[0], 100);
+  assert.equal(months[11], 250);
+  assert.equal(months.reduce((sum, value) => sum + value, 0), 350);
+  const summary = summarizePeriod(rows, dateRange('2026-06-01', 'year'));
+  assert.equal(summary.bySubcategory.dairy, 250);
+  assert.equal(summary.bySubcategory.other, 100);
+  // A category this version does not know is counted as «Інше», not lost.
+  const future = { ...row('2026-03-01', 70), category: 'garden', purchase: undefined } as unknown as ReturnType<typeof row>;
+  assert.equal(summarizePeriod([future], dateRange('2026-06-01', 'year')).byCategory.other, 70);
 });
 
 test('a phone cache from before the creation date gains the column without losing the journal', async () => {

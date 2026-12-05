@@ -1,7 +1,22 @@
 import { writeFileSync } from 'node:fs';
 
 const root = new URL('../supabase/functions/_shared/fixtures/', import.meta.url);
-const line = (name, amount, category, quantity = null, unit = null) => ({ name, amount, category, quantity, unit });
+const groceries = {
+  Яблука: 'produce',
+  'Вода 500 мл': 'drinks',
+  'Сік 1 л': 'drinks',
+  'Молоко на розлив': 'dairy',
+  Молоко: 'dairy',
+  Хліб: 'bakery',
+};
+const line = (name, amount, category, quantity = null, unit = null) => ({
+  name,
+  amount,
+  category,
+  subcategory: category === 'groceries' ? groceries[name] : null,
+  quantity,
+  unit,
+});
 const base = {
   documentType: 'receipt',
   merchant: 'Тест Маркет',
@@ -102,7 +117,7 @@ add(
   ],
   {
     total: '100.00',
-    items: [line('Шампунь', '70.00', 'home'), line('Хліб', '40.00', 'groceries')],
+    items: [line('Шампунь', '70.00', 'beauty'), line('Хліб', '40.00', 'groceries')],
     flags: ['order_discount'],
   },
 );

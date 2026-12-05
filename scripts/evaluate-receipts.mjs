@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
-import { validateReceipt, version } from '../supabase/functions/_shared/receipt-v1.ts';
+import { validateReceipt, version } from '../supabase/functions/_shared/receipt-v2.ts';
 import { receiptCompletion } from '../supabase/functions/_shared/groq.ts';
 
 const directory = new URL('../supabase/functions/_shared/fixtures/', import.meta.url);
@@ -9,7 +9,7 @@ const key = process.env.GROQ_EVAL_API_KEY;
 const url = 'https://api.groq.com/openai/v1/chat/completions';
 if (!key) throw new Error('Вкажіть GROQ_EVAL_API_KEY для тестової організації Groq.');
 const metrics = Object.fromEntries(
-  ['documentType', 'totals', 'lineAmounts', 'categories', 'quantities', 'lineCount', 'flags'].map((metric) => [
+  ['documentType', 'totals', 'lineAmounts', 'categories', 'subcategories', 'quantities', 'lineCount', 'flags'].map((metric) => [
     metric,
     [0, 0],
   ]),
@@ -57,6 +57,7 @@ for (const [index, fixture] of fixtures.entries()) {
     const found = actual?.items[i];
     score('lineAmounts', Boolean(found && sameNumber(found.amount, item.amount)));
     score('categories', found?.category === item.category);
+    if (item.subcategory) score('subcategories', found?.subcategory === item.subcategory);
     score('quantities', Boolean(found && sameNumber(found.quantity, item.quantity) && found.unit === item.unit));
   }
   console.log(fixture.name, actual ? 'ok' : 'invalid model response');

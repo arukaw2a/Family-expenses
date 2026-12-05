@@ -1,5 +1,5 @@
-import { todayIn, units } from './domain.ts';
-import type { Category, Expense, Measure } from './domain.ts';
+import { formatEuros, todayIn, units } from './domain.ts';
+import type { Category, Expense, Measure, Subcategory } from './domain.ts';
 
 export type Rate = {
   source: 'monobank' | 'NBU' | 'historical';
@@ -10,6 +10,8 @@ export type Rate = {
 export type PurchaseLine = {
   name: string;
   category: Category;
+  /** Only for groceries. */
+  subcategory?: Subcategory;
   originalMinor: number;
   euroCents: number;
   measure: Measure | null;
@@ -20,6 +22,8 @@ export type Purchase = {
   originalMinor: number;
   rate: Rate | null;
   lines: PurchaseLine[];
+  /** A grocery subcategory for a purchase without lines. */
+  subcategory?: Subcategory;
   photoKey?: string;
   monoKey?: string;
   payment?: { currency: string; originalMinor: number; accountCurrency: string; accountMinor: number };
@@ -53,6 +57,7 @@ export function moneyText(minor: number, currency: string) {
   return (minor / 10 ** scale).toFixed(scale);
 }
 export function formatMoney(minor: number, currency: string) {
+  if (currency === 'EUR') return formatEuros(minor);
   return new Intl.NumberFormat('uk-UA', { style: 'currency', currency }).format(
     minor / 10 ** fractionDigits(currency),
   );

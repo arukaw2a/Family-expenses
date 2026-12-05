@@ -21,6 +21,7 @@
           "name": "Яблука",
           "amount": "41.20",
           "category": "groceries",
+          "subcategory": "produce",
           "quantity": "0.720",
           "unit": "kg"
         },
@@ -28,6 +29,7 @@
           "name": "Губка",
           "amount": "29.90",
           "category": "home",
+          "subcategory": null,
           "quantity": "2",
           "unit": "pcs"
         }
@@ -57,6 +59,7 @@
           "name": "Яблука",
           "amount": "27.30",
           "category": "groceries",
+          "subcategory": "produce",
           "quantity": "0.500",
           "unit": "kg"
         },
@@ -64,6 +67,7 @@
           "name": "Губка",
           "amount": "29.90",
           "category": "home",
+          "subcategory": null,
           "quantity": "2",
           "unit": "pcs"
         }
@@ -93,6 +97,7 @@
           "name": "Яблука",
           "amount": "55.60",
           "category": "groceries",
+          "subcategory": "produce",
           "quantity": "1.200",
           "unit": "kg"
         },
@@ -100,6 +105,7 @@
           "name": "Губка",
           "amount": "29.90",
           "category": "home",
+          "subcategory": null,
           "quantity": "2",
           "unit": "pcs"
         }
@@ -127,6 +133,7 @@
           "name": "Вода 500 мл",
           "amount": "40.00",
           "category": "groceries",
+          "subcategory": "drinks",
           "quantity": "2",
           "unit": "pcs"
         }
@@ -154,6 +161,7 @@
           "name": "Вода 500 мл",
           "amount": "60.00",
           "category": "groceries",
+          "subcategory": "drinks",
           "quantity": "3",
           "unit": "pcs"
         }
@@ -181,6 +189,7 @@
           "name": "Вода 500 мл",
           "amount": "80.00",
           "category": "groceries",
+          "subcategory": "drinks",
           "quantity": "4",
           "unit": "pcs"
         }
@@ -208,6 +217,7 @@
           "name": "Сік 1 л",
           "amount": "57.00",
           "category": "groceries",
+          "subcategory": "drinks",
           "quantity": null,
           "unit": null
         }
@@ -235,6 +245,7 @@
           "name": "Проїзд",
           "amount": "18.00",
           "category": "transport",
+          "subcategory": null,
           "quantity": null,
           "unit": null
         }
@@ -262,6 +273,7 @@
           "name": "Паркування",
           "amount": "60.00",
           "category": "transport",
+          "subcategory": null,
           "quantity": null,
           "unit": null
         }
@@ -289,6 +301,7 @@
           "name": "Поїздка таксі",
           "amount": "185.00",
           "category": "transport",
+          "subcategory": null,
           "quantity": null,
           "unit": null
         }
@@ -316,6 +329,7 @@
           "name": "Молоко на розлив",
           "amount": "12.50",
           "category": "groceries",
+          "subcategory": "dairy",
           "quantity": "250",
           "unit": "ml"
         }
@@ -345,6 +359,7 @@
           "name": "Молоко",
           "amount": "50.00",
           "category": "groceries",
+          "subcategory": "dairy",
           "quantity": "1",
           "unit": "pcs"
         }
@@ -373,7 +388,8 @@
         {
           "name": "Шампунь",
           "amount": "70.00",
-          "category": "home",
+          "category": "beauty",
+          "subcategory": null,
           "quantity": null,
           "unit": null
         },
@@ -381,6 +397,7 @@
           "name": "Хліб",
           "amount": "40.00",
           "category": "groceries",
+          "subcategory": "bakery",
           "quantity": null,
           "unit": null
         }
@@ -411,6 +428,7 @@
           "name": "Хліб",
           "amount": "-36.00",
           "category": "groceries",
+          "subcategory": "bakery",
           "quantity": null,
           "unit": null
         }
@@ -443,6 +461,7 @@
           "name": "Хліб",
           "amount": "36.00",
           "category": "groceries",
+          "subcategory": "bakery",
           "quantity": null,
           "unit": null
         }
@@ -531,6 +550,7 @@
           "name": "Яблука",
           "amount": null,
           "category": "groceries",
+          "subcategory": "produce",
           "quantity": "1",
           "unit": "kg"
         }
@@ -562,6 +582,7 @@
           "name": "Яблука",
           "amount": "21.00",
           "category": "groceries",
+          "subcategory": "produce",
           "quantity": "0.250",
           "unit": "kg"
         }
@@ -652,6 +673,7 @@
           "name": "Яблука",
           "amount": null,
           "category": "groceries",
+          "subcategory": "produce",
           "quantity": null,
           "unit": null
         },
@@ -659,6 +681,7 @@
           "name": "Вода 500 мл",
           "amount": null,
           "category": "groceries",
+          "subcategory": "drinks",
           "quantity": null,
           "unit": null
         }
@@ -686,6 +709,7 @@
           "name": "Хліб",
           "amount": "5.00",
           "category": "groceries",
+          "subcategory": "bakery",
           "quantity": null,
           "unit": null
         }
@@ -718,6 +742,7 @@
           "name": "Хліб",
           "amount": "36.00",
           "category": "groceries",
+          "subcategory": "bakery",
           "quantity": null,
           "unit": null
         }
@@ -745,6 +770,7 @@
           "name": "Хліб",
           "amount": "36.00",
           "category": "groceries",
+          "subcategory": "bakery",
           "quantity": null,
           "unit": null
         }
@@ -772,6 +798,7 @@
           "name": "Хліб",
           "amount": "36.00",
           "category": "groceries",
+          "subcategory": "bakery",
           "quantity": null,
           "unit": null
         }
@@ -799,6 +826,7 @@
           "name": "Квиток",
           "amount": "12.40",
           "category": "leisure",
+          "subcategory": null,
           "quantity": null,
           "unit": null
         }
@@ -826,6 +854,7 @@
           "name": "Train fare",
           "amount": "280",
           "category": "transport",
+          "subcategory": null,
           "quantity": null,
           "unit": null
         }
