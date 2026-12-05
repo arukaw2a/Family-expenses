@@ -13,7 +13,9 @@ select migration, applied from (values
       where table_schema = 'tracker_private' and table_name = 'expenses' and column_name = 'purchase')
       and to_regprocedure('public.sync_family_journal_v4(uuid,bigint,jsonb,bigint,jsonb)') is not null),
   (6, '20261206090000_sync_reliability', coalesce(
-      pg_get_functiondef(to_regprocedure('public.sync_family_expenses(uuid,bigint,jsonb)')) like '%has_more%', false))
+      pg_get_functiondef(to_regprocedure('public.sync_family_expenses(uuid,bigint,jsonb)')) like '%has_more%', false)),
+  (7, '20261207090000_family_created', exists (select 1 from information_schema.columns
+      where table_schema = 'tracker_private' and table_name = 'families' and column_name = 'created_at'))
 ) as status(step, migration, applied)
 order by step;
 

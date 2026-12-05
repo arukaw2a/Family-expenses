@@ -5,8 +5,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenStack, ScreenStackItem, ScreenStackHeaderSearchBarView, SearchBar } from 'react-native-screens';
 import { Tabs } from 'react-native-screens/src/components/tabs';
 import {
+  adjacentOffsets,
+  availableOffsets,
   categories,
   dateRange,
+  focusMonth,
   displayDate,
   displayPeriod,
   formatEuros,
@@ -342,7 +345,12 @@ export function Journal({
   }, [recent]);
   const range = dateRange(today, period, offset);
   const summary = summarizePeriod(journal.expenses, range);
-  const month = dateRange(today, 'month', period === 'month' ? offset : 0);
+  const month = focusMonth(today, period, offset);
+  const available = useMemo(
+    () => availableOffsets(today, period, family.createdOn, journal.expenses.map((row) => row.spentOn)),
+    [today, period, family.createdOn, journal.expenses],
+  );
+  const { previous, next } = adjacentOffsets(available, offset);
   const monthSummary = summarizePeriod(journal.expenses, month);
   const budget = monthlyBudget(journal.budgetRules, month.start);
   const filtered = history(summary.items).filter(
@@ -423,13 +431,18 @@ export function Journal({
   function dateControl() {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <IconAction name="chevron-back" label="Попередній період" onPress={() => setOffset(offset - 1)} />
+        <IconAction
+          name="chevron-back"
+          label="Попередній період"
+          disabled={previous === undefined}
+          onPress={() => previous !== undefined && setOffset(previous)}
+        />
         <Note>{displayPeriod(range, period)}</Note>
         <IconAction
           name="chevron-forward"
           label="Наступний період"
-          disabled={!offset}
-          onPress={() => setOffset(offset + 1)}
+          disabled={next === undefined}
+          onPress={() => next !== undefined && setOffset(next)}
         />
       </View>
     );

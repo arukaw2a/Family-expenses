@@ -275,6 +275,14 @@ function Workspace({ store, account, authenticated, onSignOut, quickExpense, con
         if (cached) {
           setFamily(cached);
           setError('');
+          // Refresh details such as the creation date; a failure here keeps the cached journal.
+          if (online && authenticated) {
+            const remote = await api.getFamily().catch(() => null);
+            if (!cancelled && remote?.id === cached.id && remote.createdOn !== cached.createdOn) {
+              await store.setFamily(account, remote);
+              if (!cancelled) setFamily(remote);
+            }
+          }
           return;
         }
         if (!online || !authenticated) return;

@@ -10,7 +10,8 @@ export const categories = {
 
 export type Category = keyof typeof categories;
 export type Period = 'day' | 'week' | 'month';
-export type Family = { id: string; timeZone: string };
+// createdOn (YYYY-MM-DD in the family's time zone) is missing from servers before the family_created migration.
+export type Family = { id: string; timeZone: string; createdOn?: string };
 export const units = { pcs: "шт", kg: "кг", g: "г", l: "л", ml: "мл", m: "м", pack: "уп" } as const;
 export type Unit = keyof typeof units;
 export type Measure = { value: number; unit: Unit };
@@ -95,6 +96,35 @@ export function offsetForDate(anchor: string, period: Period, target: string) {
   }
   const elapsedDays = (desired.getTime() - current.getTime()) / 86_400_000;
   return period === 'week' ? elapsedDays / 7 : elapsedDays;
+}
+
+/**
+ * Periods the journal can show, as offsets from the current one (0), oldest first: the current period,
+ * the period the family was created in, and every period with a record. Empty periods in between are skipped.
+ */
+export function availableOffsets(today: string, period: Period, createdOn: string | undefined, spentOn: Iterable<string>) {
+  const offsets = new Set([0]);
+  for (const date of createdOn ? [createdOn, ...spentOn] : spentOn) {
+    if (date > today) continue;
+    offsets.add(offsetForDate(today, period, date));
+  }
+  return [...offsets].sort((first, second) => first - second);
+}
+
+/** The nearest available periods before and after the shown one, if any. */
+export function adjacentOffsets(available: number[], offset: number) {
+  return {
+    previous: available.filter((value) => value < offset).at(-1),
+    next: available.find((value) => value > offset),
+  };
+}
+
+/** The month the budget tab follows: the shown month, or the month of the shown day or week (not past today). */
+export function focusMonth(today: string, period: Period, offset: number) {
+  const range = dateRange(today, period, offset);
+  if (period === 'month') return range;
+  const last = isoDay(shiftDays(utcDate(range.end), -1));
+  return dateRange(last < today ? last : today, 'month');
 }
 
 export function displayDate(value: string, withYear = true) {

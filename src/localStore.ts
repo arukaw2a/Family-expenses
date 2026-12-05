@@ -87,6 +87,11 @@ export class LocalStore {
 
   async initialize() {
     await this.db.execAsync(schema);
+    // Installs from before the family creation date keep their cache; the date arrives with the next refresh.
+    const columns = await this.db.getAllAsync<{ name: string }>('PRAGMA table_info(family_cache)');
+    if (!columns.some((column) => column.name === 'created_on')) {
+      await this.db.execAsync('ALTER TABLE family_cache ADD COLUMN created_on TEXT');
+    }
     return this;
   }
 
@@ -97,16 +102,22 @@ export class LocalStore {
   }
 
   getFamily(account: string) {
-    return this.schedule(() => this.db.getFirstAsync<Family>(
-      'SELECT family_id AS id, time_zone AS timeZone FROM family_cache WHERE account_id = ?', account,
-    ));
+    return this.schedule(async () => {
+      const row = await this.db.getFirstAsync<Family & { createdOn: string | null }>(
+        'SELECT family_id AS id, time_zone AS timeZone, created_on AS createdOn FROM family_cache WHERE account_id = ?', account,
+      );
+      if (!row) return null;
+      const { createdOn, ...family } = row;
+      return createdOn ? { ...family, createdOn } : family as Family;
+    });
   }
 
   setFamily(account: string, family: Family) {
     return this.schedule(() => this.db.runAsync(
-      `INSERT INTO family_cache VALUES (?, ?, ?)
-       ON CONFLICT(account_id) DO UPDATE SET family_id = excluded.family_id, time_zone = excluded.time_zone`,
-      account, family.id, family.timeZone,
+      `INSERT INTO family_cache (account_id, family_id, time_zone, created_on) VALUES (?, ?, ?, ?)
+       ON CONFLICT(account_id) DO UPDATE SET family_id = excluded.family_id, time_zone = excluded.time_zone,
+       created_on = COALESCE(excluded.created_on, CASE WHEN family_cache.family_id = excluded.family_id THEN family_cache.created_on END)`,
+      account, family.id, family.timeZone, family.createdOn ?? null,
     ));
   }
 

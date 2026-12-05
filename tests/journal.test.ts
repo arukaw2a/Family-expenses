@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { URL } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { dateRange, displayPeriod, monthlyBudget, offsetForDate, parseEuros, summarizePeriod, todayIn } from '../src/domain.ts';
+import { adjacentOffsets, availableOffsets, dateRange, displayPeriod, focusMonth, monthlyBudget, offsetForDate, parseEuros, summarizePeriod, todayIn } from '../src/domain.ts';
 import type { BudgetOperation, Family, JournalSyncResponse, Operation, SyncResponse } from '../src/domain.ts';
 import { LocalStore } from '../src/localStore.ts';
 import type { SqlDatabase, SqlValue, SyncBatch } from '../src/localStore.ts';
@@ -74,7 +74,7 @@ test('two family accounts share local edits, retries, period totals and deletion
       create role authenticated;
       create role service_role;
       create schema auth;
-      create table auth.users (id uuid primary key);
+      create table auth.users (id uuid primary key, created_at timestamptz not null default now());
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
       $$;
@@ -414,6 +414,24 @@ test('two family accounts share local edits, retries, period totals and deletion
     await assert.rejects(query(stranger,'public.join_family($1)',[rotated.code]),/already_member/);
     await assert.rejects(query(alice,'public.join_family($1)',[(await query<{ code: string }>(stranger,'public.get_family_invitation(false)')).code]),/already_member/);
     assert.deepEqual(await query(stranger,'public.get_family()'),anotherFamily);
+
+    // Family creation date: existing families take their earliest member sign-up, in the family's time zone.
+    await server.exec('reset role');
+    await server.query("update auth.users set created_at = '2026-12-03 22:30:00+00' where id = $1",[alice]);
+    await server.exec(await readFile(new URL('../supabase/migrations/20261207090000_family_created.sql', import.meta.url), 'utf8'));
+    await server.exec('set role authenticated');
+    const dated = await query<Family>(bob,'public.get_family()');
+    assert.deepEqual(dated,{...family,createdOn:'2026-12-04'});
+    await first.store.setFamily(alice,dated);
+    assert.deepEqual(await first.store.getFamily(alice),dated);
+    // A refresh from an older server without the date keeps the known one.
+    await first.store.setFamily(alice,family);
+    assert.deepEqual(await first.store.getFamily(alice),dated);
+    const fresh = randomUUID();
+    await server.exec('reset role');
+    await server.query('insert into auth.users values ($1)',[fresh]);
+    await server.exec('set role authenticated');
+    assert.equal((await query<Family>(fresh,'public.create_family($1)',['UTC'])).createdOn,todayIn('UTC'));
   } finally {
     first.db.close();
     second.db.close();
@@ -470,5 +488,48 @@ test('editing an open draft never turns into a second, ignored create', async ()
     batch = await store.readSyncBatch('a','f');
     assert.equal(batch.operations.at(-1)?.kind,'delete');
     assert.ok(!(await store.readJournal('a','f')).expenses.some(row => row.id === draft.id));
+  } finally { db.close(); }
+});
+
+test('the journal moves only between the creation period, periods with records and the current one', () => {
+  const today = '2026-12-17';
+  const dates = ['2026-12-15','2026-12-03','2026-12-03','2026-11-28'];
+  // Month: November holds a record from before the family was created, so it stays reachable.
+  assert.deepEqual(availableOffsets(today,'month','2026-12-04',dates),[-1,0]);
+  assert.deepEqual(availableOffsets(today,'month','2026-12-04',[]),[0]);
+  assert.deepEqual(availableOffsets('2027-02-10','month','2026-12-04',[]),[-2,0]);
+  // Days skip the empty ones.
+  const days = availableOffsets(today,'day','2026-12-04',dates);
+  assert.deepEqual(days,[-19,-14,-13,-2,0]);
+  assert.deepEqual(adjacentOffsets(days,0),{previous:-2,next:undefined});
+  assert.deepEqual(adjacentOffsets(days,-2),{previous:-13,next:0});
+  assert.deepEqual(adjacentOffsets(days,-19),{previous:undefined,next:-14});
+  // An offset that is not in the list (e.g. after deleting records) still finds its neighbours.
+  assert.deepEqual(adjacentOffsets(days,-5),{previous:-13,next:-2});
+  // Weeks start on Monday: 3 Dec and 4 Dec share the week of 30 Nov.
+  assert.deepEqual(availableOffsets(today,'week','2026-12-04',dates),[-3,-2,0]);
+  // Older caches without the creation date still reach every record.
+  assert.deepEqual(availableOffsets(today,'month',undefined,dates),[-1,0]);
+  // The budget follows the shown day or week, never a month after today.
+  assert.equal(focusMonth(today,'week',-3).start,'2026-11-01');
+  assert.equal(focusMonth(today,'week',-2).start,'2026-12-01');
+  assert.equal(focusMonth('2026-11-30','week',0).start,'2026-11-01');
+  assert.equal(focusMonth(today,'day',-20).start,'2026-11-01');
+  assert.equal(focusMonth(today,'month',-1).start,'2026-11-01');
+});
+
+test('a phone cache from before the creation date gains the column without losing the journal', async () => {
+  const { db,store } = sqlite();
+  try {
+    db.exec('CREATE TABLE family_cache (account_id TEXT PRIMARY KEY, family_id TEXT NOT NULL, time_zone TEXT NOT NULL)');
+    db.exec("INSERT INTO family_cache VALUES ('a','f','Europe/Madrid')");
+    await store.initialize();
+    assert.deepEqual(await store.getFamily('a'),{id:'f',timeZone:'Europe/Madrid'});
+    await store.setFamily('a',{id:'f',timeZone:'Europe/Madrid',createdOn:'2026-12-04'});
+    assert.deepEqual(await store.getFamily('a'),{id:'f',timeZone:'Europe/Madrid',createdOn:'2026-12-04'});
+    await store.initialize();
+    // Moving to another family does not carry the old date over.
+    await store.setFamily('a',{id:'g',timeZone:'UTC'});
+    assert.deepEqual(await store.getFamily('a'),{id:'g',timeZone:'UTC'});
   } finally { db.close(); }
 });
