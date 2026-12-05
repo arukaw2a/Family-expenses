@@ -59,7 +59,7 @@
 - Рабочий проект Supabase: `family tracker` (`qgehuccfiqsowrafjgwj`), единственный в аккаунте. На него же указывают переменные EAS `preview`. Значение из `data.env` устарело.
 - Применены все шесть миграций, история Supabase CLI исправлена: версия `monthly_budget` приведена к `20261204210000`, записи 3–6 добавлены. Перед этим журнал был пуст: 1 семья, 1 участник, 0 записей.
 - Edge Function `receipt-scan` развёрнута, `RECEIPT_FAMILY_ID` задан. Не хватает `GROQ_API_KEY`: до него функция отвечает `setup`.
-- EAS: сборка Android `preview` с `versionCode` 2 подписана тем же ключом из EAS (`Build Credentials … (default)`), что и прежний APK. Сборка `935201b5-349b-4fae-9508-008afda0ff01`. Актуальная сборка с навигацией по периодам: `a68adbd9-b667-4773-b2de-edf019f4b7c3` (`versionCode` 3).
+- EAS: сборка Android `preview` с `versionCode` 2 подписана тем же ключом из EAS (`Build Credentials … (default)`), что и прежний APK. Сборка `935201b5-349b-4fae-9508-008afda0ff01`. Сборка с навигацией по периодам: `a68adbd9-b667-4773-b2de-edf019f4b7c3` (`versionCode` 3). Актуальная сборка с дизайн-системой: `6afa1339-e37e-413a-af3d-eb3ee4b87ccc` (`versionCode` 4).
 
 ## Текущее состояние
 
