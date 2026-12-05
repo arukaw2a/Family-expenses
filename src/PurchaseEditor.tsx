@@ -2,13 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Pressable, Text, View } from 'react-native';
 import type { Category, Expense, Operation, Unit } from './domain';
 import { categories, formatEuros, units } from './domain';
-import { Field, Options } from './ImportFields';
+import { AmountInput, DateField, Field, Options } from './ImportFields';
 import { blankLine, readMeasure } from './importDraft';
 import type { DraftLine } from './importDraft';
 import { allocate, formatMoney, moneyText, parseMinor, pricedPurchase, validPurchaseDate } from './purchase';
 import type { Order, PurchaseDraft, Rate } from './purchase';
-import { exchangeRate, RateUnavailable } from './exchange';
-import { Action, ErrorText, styles, usePalette } from './ui';
+import { exchangeRate, isoNumber, RateUnavailable } from './exchange';
+import { Action, CategoryIcon, ErrorText, Panel, space, type, useShared, usePalette } from './ui';
+
+const currencyChoices = Object.fromEntries(Object.keys(isoNumber).map((code) => [code, code])) as Record<
+  string,
+  string
+>;
 
 export type EditorData = {
   id: string;
@@ -91,7 +96,9 @@ export function PurchaseEditor({
   onSave: (result: EditorResult) => Promise<void>;
   onDelete?: () => void;
 }) {
-  const color = usePalette();
+  const c = usePalette();
+  const s = useShared();
+  const [currencyOpen, setCurrencyOpen] = useState(false);
   const [data, setData] = useState(initial);
   const [quote, setQuote] = useState<{ currency: string; rate: Rate | null }>();
   const [quoteError, setQuoteError] = useState('');
@@ -161,7 +168,7 @@ export function PurchaseEditor({
     savingRef.current = true;
     setSaving(true);
     try {
-      if (!validPurchaseDate(data.date, today)) throw new Error('Вкажіть дату покупки (РРРР-ММ-ДД).');
+      if (!validPurchaseDate(data.date, today)) throw new Error('Виберіть дату покупки.');
       if (!amount) throw new Error('Вкажіть валюту та підсумок покупки.');
       if (mismatchedBank) throw new Error('Підсумок і валюта чека мають збігатися з платежем.');
       if (difference && !(discount && difference > 0 && parseMinor(printedDiscount, data.currency) === difference))
@@ -221,7 +228,7 @@ export function PurchaseEditor({
   }
 
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: space[4] }}>
       {image && (
         <Image
           source={{ uri: image }}
@@ -230,63 +237,71 @@ export function PurchaseEditor({
           style={{ height: 220, width: '100%' }}
         />
       )}
-      {alert ? <Text style={{ color: color.muted, lineHeight: 21 }}>{alert}</Text> : null}
+      {alert ? (
+        <Panel tone="warning">
+          <Text style={[type.body, { color: c.onWarningContainer }]}>{alert}</Text>
+        </Panel>
+      ) : null}
       <Field
         label="Магазин або отримувач"
         value={data.merchant}
         onChange={(merchant) => change({ merchant })}
         maxLength={120}
       />
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={{ flex: 2 }}>
-          <Field label="Дата (РРРР-ММ-ДД)" value={data.date} onChange={(date) => change({ date })} maxLength={10} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Field
-            label="Валюта"
-            value={data.currency}
-            onChange={(v) => change({ currency: v.toUpperCase().trim() })}
-            maxLength={3}
-          />
-        </View>
-      </View>
-      <Field
+      <AmountInput
         label="Підсумок покупки"
         value={data.total}
         onChange={(total) => change({ total })}
-        decimal
+        currency={data.currency}
+        currencyOpen={currencyOpen}
+        onCurrencyPress={() => setCurrencyOpen(!currencyOpen)}
         autoFocus={focusAmount}
       />
+      {currencyOpen && (
+        <Options
+          label="Валюта"
+          choices={currencyChoices}
+          value={data.currency in currencyChoices ? data.currency : ''}
+          select={(currency) => {
+            change({ currency });
+            setCurrencyOpen(false);
+          }}
+        />
+      )}
+      <DateField value={data.date} max={today} onChange={(date) => change({ date })} />
       {fixed && (
-        <Text style={{ color: color.muted }}>У виписці · {formatMoney(fixed.originalMinor, fixed.currency)}</Text>
+        <Text style={s.body}>У виписці: {formatMoney(fixed.originalMinor, fixed.currency)}</Text>
       )}
       {mismatchedBank && (
         <ErrorText
           text={
             bankDifference === null
               ? 'Валюта чека відрізняється від валюти платежу.'
-              : 'Різниця з платежем · ' + formatMoney(Math.abs(bankDifference), data.currency)
+              : 'Різниця з платежем: ' + formatMoney(Math.abs(bankDifference), data.currency)
           }
         />
       )}
       {euroPreview !== undefined && (
-        <View style={{ padding: 14, gap: 4, backgroundColor: color.paper, borderRadius: 18 }}>
-          <Text style={{ color: color.ink, fontSize: 23, fontWeight: '700' }}>{formatEuros(euroPreview)}</Text>
+        <Panel>
+          <Text style={[type.headline, { color: c.onSurface, fontVariant: ['tabular-nums'] }]}>
+            ≈ {formatEuros(euroPreview)}
+          </Text>
           {rate && (
-            <Text style={{ color: color.muted }}>
-              1 {data.currency} ≈ {Number(rate.eurPerUnit).toLocaleString('uk-UA', { maximumFractionDigits: 8 })} €
-              · {rate.source === 'historical' ? 'за збереженою сумою' : rate.source} ·{' '}
+            <Text style={s.body}>
+              1 {data.currency} ≈ {Number(rate.eurPerUnit).toLocaleString('uk-UA', { maximumFractionDigits: 8 })} €.{' '}
               {rate.source === 'historical'
-                ? 'історичний платіж'
-                : rate.quotedAt.length === 10
-                  ? rate.quotedAt
-                  : new Date(rate.quotedAt).toLocaleString('uk-UA')}
+                ? 'За збереженою сумою історичного платежу.'
+                : 'Курс ' +
+                  rate.source +
+                  ' на ' +
+                  (rate.quotedAt.length === 10 ? rate.quotedAt : new Date(rate.quotedAt).toLocaleString('uk-UA')) +
+                  '.'}
             </Text>
           )}
-        </View>
+        </Panel>
       )}
       {foreign && !sameValue && euroPreview === undefined && !mismatchedBank && (
-        <Text style={{ color: color.muted }}>
+        <Text style={s.body}>
           {quoteError || (!online ? 'Курс буде отримано після відновлення мережі.' : 'Підбираємо курс…')}
         </Text>
       )}
@@ -296,10 +311,11 @@ export function PurchaseEditor({
           choices={categories}
           value={data.category}
           select={(category) => change({ category })}
+          leading={(id) => <CategoryIcon category={id} />}
         />
       )}
       {data.lines.map((line, index) => (
-        <View key={index} style={{ padding: 12, borderRadius: 18, gap: 9, backgroundColor: color.paper }}>
+        <Panel key={index} style={{ gap: space[4] }}>
           <Field
             label={'Позиція ' + (index + 1)}
             value={line.name}
@@ -317,9 +333,10 @@ export function PurchaseEditor({
             choices={categories}
             value={line.category}
             select={(category) => changeLine(index, { category })}
+            leading={(id) => <CategoryIcon category={id} />}
           />
           <Field
-            label="Кількість · необов’язково"
+            label="Кількість, необов’язково"
             value={line.quantity}
             onChange={(quantity) => changeLine(index, { quantity, unit: quantity ? line.unit : '' })}
             decimal
@@ -335,30 +352,30 @@ export function PurchaseEditor({
           <Pressable
             accessibilityRole="button"
             onPress={() => change({ lines: data.lines.filter((_, i) => i !== index) })}
-            style={{ minHeight: 44, justifyContent: 'center' }}
+            style={{ minHeight: 48, justifyContent: 'center' }}
           >
-            <Text style={{ color: color.danger }}>Прибрати позицію</Text>
+            <Text style={[type.bodyStrong, { color: c.error }]}>Прибрати позицію</Text>
           </Pressable>
-        </View>
+        </Panel>
       ))}
       {data.lines.length < 80 && (
         <Action
           text="Додати позицію"
           icon="add"
-          variant="light"
+          variant="secondary"
           onPress={() => change({ lines: [...data.lines, blankLine()] })}
         />
       )}
       {Boolean(data.lines.length) && /^[A-Z]{3}$/.test(data.currency) && (
-        <Text style={{ color: color.muted }}>Сума позицій · {formatMoney(sum, data.currency)}</Text>
+        <Text style={s.body}>Сума позицій: {formatMoney(sum, data.currency)}</Text>
       )}
       {!!difference && /^[A-Z]{3}$/.test(data.currency) && (
-        <ErrorText text={'Різниця з підсумком · ' + formatMoney(Math.abs(difference), data.currency)} />
+        <ErrorText text={'Різниця з підсумком: ' + formatMoney(Math.abs(difference), data.currency)} />
       )}
       {difference > 0 && (orderDiscount || discount) && (
         <Action
           text={discount ? 'Скасувати розподіл знижки' : 'Підтвердити розподіл знижки'}
-          variant="light"
+          variant="secondary"
           onPress={() => setDiscount(!discount)}
         />
       )}

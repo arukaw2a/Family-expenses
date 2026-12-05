@@ -4,8 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import type { Receipt } from '../supabase/functions/_shared/receipt-v1';
 import type { Quota } from '../supabase/functions/_shared/quota';
 import { scanRequest } from './api';
-import { Icon, styles as sharedStyles } from './ui';
-import { useThemed, usePalette as useThemePalette } from './ui';
+import { Icon, space, useShared } from './ui';
 
 type Response = { quota?: Quota; receipt?: Receipt; code?: string };
 export function useReceiptScan(available: boolean, familyId: string) {
@@ -76,7 +75,7 @@ export function useReceiptScan(available: boolean, familyId: string) {
 export type Scan = ReturnType<typeof useReceiptScan>;
 
 export function QuotaStatus({ scanner, details = false }: { scanner: Scan; details?: boolean }) {
-  const styles = useThemed(sharedStyles);
+  const styles = useShared();
 
   const [open, setOpen] = useState(details);
   const [now, setNow] = useState(Date.now);
@@ -96,21 +95,21 @@ export function QuotaStatus({ scanner, details = false }: { scanner: Scan; detai
         : 'Сьогоднішній ліміт фото вичерпано'
     : scanner.problem || 'Перевіряємо ліміт фото…';
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: space[2] }}>
       <Pressable
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        style={{ flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44 }}
+        style={{ flexDirection: 'row', gap: space[2], alignItems: 'center', minHeight: 48 }}
       >
-        <Icon name="scan-outline" size={18} />
+        <Icon name="scan-outline" size={20} />
         <Text style={[styles.label, { flex: 1 }]}>{label}</Text>
-        <Icon name={open ? 'chevron-up' : 'information-circle-outline'} size={18} />
+        <Icon name={open ? 'chevron-up' : 'information-circle-outline'} size={20} />
       </Pressable>
       {retry > 0 && !scanner.offline && <Text style={styles.body}>Спробуйте через {retry} с</Text>}
       {scanner.offline && (
         <Text style={styles.body}>
-          {quota ? 'Без мережі · остання оцінка' : 'Підключіться до мережі, щоб перевірити ліміт.'}
+          {quota ? 'Без мережі. Показано останню оцінку.' : 'Підключіться до мережі, щоб перевірити ліміт.'}
         </Text>
       )}
       {open && quota && (
