@@ -22,7 +22,9 @@ export type Operation =
 export type RemoteExpense =
   | (ExpenseFields & { id: string; revision: number; deleted: false })
   | { id: string; revision: number; deleted: true };
-export type SyncResponse = { conflicts?: string[]; cursor: number; changes: RemoteExpense[] };
+export type SyncResponse = {
+  conflicts?: string[]; rejected?: unknown[]; hasMore?: boolean; cursor: number; changes: RemoteExpense[];
+};
 export type BudgetRule = { effectiveMonth: string; amountCents: number | null };
 export type BudgetOperation = BudgetRule & { id: string };
 export type JournalSyncResponse = SyncResponse & {

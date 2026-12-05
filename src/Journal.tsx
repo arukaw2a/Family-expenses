@@ -523,7 +523,7 @@ export function Journal({
 
               {journal.conflict && (
                 <Panel>
-                  <Note>Цю покупку вже оновили на іншому пристрої.</Note>
+                  <Note>{journal.conflict}</Note>
                   <Action text="Зрозуміло" variant="light" onPress={journal.clearConflict} />
                 </Panel>
               )}
@@ -837,7 +837,15 @@ export function Journal({
             await journal.saveDraft(draft);
             toDate(draft.date);
           }}
-          removeDraft={journal.removeDraft}
+          replaceDraft={async (draft, next) => {
+            await journal.replaceDraft(draft, next);
+            toDate(next.date);
+          }}
+          finishDraft={async (draft, op) => {
+            await journal.finishDraft(draft, op);
+            if (op.kind !== 'delete') toDate(op.spentOn);
+          }}
+          discardDraft={journal.discardDraft}
         />
       )}
       {legacy && <ExpenseForm expense={legacy} today={today} onSave={save} onClose={() => setLegacy(undefined)} />}

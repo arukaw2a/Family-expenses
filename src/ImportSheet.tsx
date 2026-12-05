@@ -8,7 +8,8 @@ import { displayDate, todayIn } from './domain';
 import { monoSource } from './importDraft';
 import type { MonoAccount, MonoEntry } from './importDraft';
 import { importId, sourceHash } from './importIds';
-import { monoAccounts, monoEntries } from './importServices';
+import { mergeMonoEntries, monoAccounts, monoEntries } from './importServices';
+import { monoTokenKey } from './api';
 import { QuotaStatus } from './receiptScan';
 import type { Scan } from './receiptScan';
 import { asOperation, editorFromDraft, editorFromExpense, PurchaseEditor } from './PurchaseEditor';
@@ -35,7 +36,7 @@ function Credential({
   const color = useThemePalette();
 
   const [message, setMessage] = useState('');
-  const keyName = 'journal.' + account + '.mono';
+  const keyName = monoTokenKey(account);
   const edited = useRef(false);
   const label = 'Особистий токен monobank';
   useEffect(() => {
@@ -126,7 +127,9 @@ export function ImportSheet({
   onClose,
   save,
   saveDraft,
-  removeDraft,
+  replaceDraft,
+  finishDraft,
+  discardDraft,
 }: {
   account: string;
   family: Family;
@@ -142,7 +145,9 @@ export function ImportSheet({
   onClose: () => void;
   save: (op: Operation) => Promise<void>;
   saveDraft: (draft: PurchaseDraft) => Promise<void>;
-  removeDraft: (id: string) => Promise<void>;
+  replaceDraft: (draft: PurchaseDraft, next: PurchaseDraft) => Promise<void>;
+  finishDraft: (draft: PurchaseDraft, op: Operation) => Promise<void>;
+  discardDraft: (draft: PurchaseDraft) => Promise<void>;
 }) {
   const color = usePalette();
   const today = todayIn(family.timeZone);
@@ -151,6 +156,8 @@ export function ImportSheet({
   const [accounts, setAccounts] = useState<MonoAccount[]>();
   const [bankAccount, setBankAccount] = useState<MonoAccount>();
   const [entries, setEntries] = useState<MonoEntry[]>();
+  // Set when monobank returned a full page: older debits of the 30-day window are still to load.
+  const [older, setOlder] = useState<{ to: number; from: number }>();
   const [count, setCount] = useState(20);
   const [photo, setPhoto] = useState<Picker.ImagePickerAsset>();
   const [requestId, setRequestId] = useState('');
@@ -375,7 +382,7 @@ export function ImportSheet({
       const operationId = randomUUID();
       if (result.order.currency !== 'EUR' && !result.rate) {
         if (current) throw new Error('Підключіться до мережі, щоб змінити валютну покупку.');
-        await saveDraft({
+        const draft: PurchaseDraft = {
           id: result.data.id,
           operationId,
           order: result.order,
@@ -383,11 +390,13 @@ export function ImportSheet({
           note: result.data.note,
           category: result.data.category,
           problem: result.deferred,
-        });
+        };
+        if (pendingDraft) await replaceDraft(pendingDraft, draft);
+        else await saveDraft(draft);
       } else {
         const op = asOperation(result, operationId, current, merge && current ? merge.id : undefined);
-        await save(op);
-        if (pendingDraft) await removeDraft(pendingDraft.id);
+        if (pendingDraft && !current) await finishDraft(pendingDraft, op);
+        else await save(op);
       }
       onClose();
     } finally {
@@ -510,7 +519,7 @@ export function ImportSheet({
                 ? () =>
                     void run(async () => {
                       if (editing) await save({ kind: 'delete', id: randomUUID(), expenseId: editing.id });
-                      else if (pendingDraft) await removeDraft(pendingDraft.id);
+                      else if (pendingDraft) await discardDraft(pendingDraft);
                       onClose();
                     })
                 : undefined
@@ -578,6 +587,26 @@ export function ImportSheet({
             {count < entries.length && (
               <Action text="Показати ще" variant="light" onPress={() => setCount(count + 20)} />
             )}
+            {count >= entries.length && older && (
+              <>
+                <Text style={{ color: color.muted }}>
+                  monobank передає до 500 операцій за раз. Старіші можна завантажити не частіше ніж раз на хвилину.
+                </Text>
+                <Action
+                  text="Завантажити старіші"
+                  variant="light"
+                  disabled={busy || !online}
+                  onPress={() =>
+                    void run(async () => {
+                      const page = await monoEntries(token.trim(), bankAccount.id, older.to, older.from);
+                      setEntries(mergeMonoEntries(entries, page.entries));
+                      setOlder(page.olderTo ? { to: page.olderTo, from: older.from } : undefined);
+                      setCount(count + 20);
+                    })
+                  }
+                />
+              </>
+            )}
             <Action text="Інший рахунок" variant="light" onPress={() => setEntries(undefined)} />
           </>
         ) : accounts ? (
@@ -595,9 +624,10 @@ export function ImportSheet({
                   .join(' · ')}
                 onPress={() =>
                   void run(async () => {
-                    const rows = await monoEntries(token.trim(), item.id);
+                    const page = await monoEntries(token.trim(), item.id);
                     setBankAccount(item);
-                    setEntries(rows);
+                    setEntries(page.entries);
+                    setOlder(page.olderTo ? { to: page.olderTo, from: page.from } : undefined);
                     setCount(20);
                   })
                 }

@@ -105,3 +105,54 @@ test('receipt endpoint verifies family, sends strict Qwen request and returns ca
     delete globalThis.Deno;
   }
 });
+
+test('receipt endpoint tells an unreadable image apart from missing setup', async (t) => {
+  const values = {
+    SUPABASE_URL: 'https://test.invalid',
+    SUPABASE_ANON_KEY: 'test-public',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-admin',
+    RECEIPT_FAMILY_ID: 'allowed-family',
+    GROQ_API_KEY: 'test-groq',
+  };
+  let handle, groqStatus, finished;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'person' });
+    if (url.endsWith('/rest/v1/rpc/get_family')) return Response.json({ id: 'allowed-family' });
+    if (url.endsWith('/rpc/receipt_scan_ledger')) {
+      const body = JSON.parse(options.body);
+      if (body.p_action === 'finish') finished = body;
+      return Response.json({ state: 'claimed', requests: 90, tokens: 45000, samples: [], updatedAt: new Date().toISOString() });
+    }
+    return Response.json({ error: { message: 'test' } }, { status: groqStatus });
+  });
+  Object.defineProperty(globalThis, 'Deno', {
+    configurable: true,
+    value: { env: { get: (name) => values[name] }, serve: (fn) => { handle = fn; } },
+  });
+  try {
+    await import('../supabase/functions/receipt-scan/index.ts?unreadable');
+    const png = (await readFile(new URL('../supabase/functions/_shared/fixtures/bank-1.png', import.meta.url))).toString('base64');
+    const request = (mime, image) =>
+      new Request('https://test.invalid/functions/v1/receipt-scan', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer user-jwt' },
+        body: JSON.stringify({ requestId: crypto.randomUUID(), mime, image }),
+      });
+    groqStatus = 400;
+    const unreadable = await handle(request('image/png', png));
+    assert.equal(unreadable.status, 422);
+    assert.equal((await unreadable.json()).code, 'unreadable');
+    assert.equal(finished.p_tokens, null, 'the reservation stays charged');
+    groqStatus = 401;
+    const setup = await handle(request('image/png', png));
+    assert.equal(setup.status, 503);
+    assert.equal((await setup.json()).code, 'setup');
+    assert.equal(finished.p_tokens, 0);
+    const wave = Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ', 'latin1').toString('base64');
+    const rejected = await handle(request('image/webp', wave));
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).code, 'image');
+  } finally {
+    delete globalThis.Deno;
+  }
+});

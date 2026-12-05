@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useNetworkState } from 'expo-network';
+import { randomUUID } from 'expo-crypto';
 import { exchangeRate, RateUnavailable } from './exchange';
 import { pricedPurchase } from './purchase';
 import type { PurchaseDraft } from './purchase';
@@ -21,11 +22,17 @@ export function useConnection() {
   };
 }
 
+function isCursorRejection(issue: unknown) {
+  const message = (issue as { message?: string } | null)?.message;
+  return message === 'invalid_sync_request' || message === 'invalid_budget_sync_request';
+}
+
 export function useJournal(store: LocalStore, account: string, family: string, canSync: boolean) {
   const [snapshot, setSnapshot] = useState<{ expenses: Expense[]; budgetRules: BudgetRule[]; pendingCount: number; drafts: PurchaseDraft[] }>();
   const [localError, setLocalError] = useState(false);
   const [syncError, setSyncError] = useState(false);
-  const [conflict, setConflict] = useState(false);
+  // A short message about changes the server did not accept; empty when there is nothing to report.
+  const [conflict, setConflict] = useState('');
   const connected = useRef(canSync);
   connected.current = canSync;
   const mounted = useRef(false);
@@ -73,10 +80,21 @@ export function useJournal(store: LocalStore, account: string, family: string, c
         }
       }
       if (drafts.length) await reload();
+      let cursorsReset = false;
       do {
         requested.current = false;
         const batch = await store.readSyncBatch(account, family);
-        const result = await api.sync(family, batch);
+        let result;
+        try {
+          result = await api.sync(family, batch);
+        } catch (issue) {
+          // The server is behind this phone, e.g. after a restore from backup: read the journal again.
+          if (!isCursorRejection(issue) || cursorsReset) throw issue;
+          cursorsReset = true;
+          await store.resetCursors(account, family);
+          requested.current = true;
+          continue;
+        }
         if (!mounted.current) break;
         const sent = Boolean(batch.operations.length || batch.budgetOperations.length);
         if (result.cursor !== batch.cursor || result.budgetCursor !== batch.budgetCursor || sent) {
@@ -84,10 +102,11 @@ export function useJournal(store: LocalStore, account: string, family: string, c
           await reload();
         }
         if (mounted.current) {
-          if (result.conflicts?.length) setConflict(true);
+          if (result.rejected?.length) setConflict('Частину змін не вдалося зберегти на сервері. Перевірте останні записи.');
+          else if (result.conflicts?.length) setConflict('Цю покупку вже оновили на іншому пристрої.');
           setSyncError(false);
         }
-        if (sent) requested.current = true;
+        if (sent || result.hasMore) requested.current = true;
       } while (requested.current && connected.current && mounted.current);
     } catch {
       if (mounted.current) setSyncError(true);
@@ -124,6 +143,23 @@ export function useJournal(store: LocalStore, account: string, family: string, c
     await store.removeDraft(account,family,id);
     await reload();
   }
+  /** Saves an edit of an open draft as a purchase, even if the sync loop has already queued the draft. */
+  async function finishDraft(draft: PurchaseDraft, operation: Operation) {
+    await store.finishDraft(account,family,draft.operationId,operation);
+    await reload();
+    void sync();
+  }
+  /** Replaces an open draft; fails if the draft has meanwhile become a purchase. */
+  async function replaceDraft(draft: PurchaseDraft, next: PurchaseDraft) {
+    const replaced = await store.replaceDraft(account,family,draft.operationId,next);
+    await reload();
+    if (!replaced) throw new Error('Покупку вже збережено. Відкрийте її в журналі, щоб змінити.');
+  }
+  async function discardDraft(draft: PurchaseDraft) {
+    await store.discardDraft(account,family,draft,randomUUID());
+    await reload();
+    void sync();
+  }
 
   async function saveBudget(operation: BudgetOperation) {
     await store.enqueueBudget(account, family, operation);
@@ -134,7 +170,8 @@ export function useJournal(store: LocalStore, account: string, family: string, c
   return {
     expenses: snapshot?.expenses ?? [], budgetRules: snapshot?.budgetRules ?? [],
     pendingCount: snapshot?.pendingCount ?? 0, ready: Boolean(snapshot),
-    localError, syncError, conflict, clearConflict: () => setConflict(false), reload, save, saveDraft, removeDraft, saveBudget,
+    localError, syncError, conflict, clearConflict: () => setConflict(''), reload, save, saveDraft, removeDraft, saveBudget,
+    finishDraft, replaceDraft, discardDraft,
     drafts: snapshot?.drafts ?? [],
   };
 }

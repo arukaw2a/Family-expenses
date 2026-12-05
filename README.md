@@ -17,13 +17,15 @@
 
 ## Підключити сервер і вхід
 
-1. У новому проєкті Supabase виконайте міграції з папки [supabase/migrations](supabase/migrations) від найстарішої до найновішої. Для наявного проєкту застосуйте відсутні міграції перед поширенням нових збірок. Новий клієнт використовує `sync_family_journal_v4`. Старі записи та черги зберігаються. Новий клієнт одноразово перечитає серверний журнал, щоб отримати інформацію про групи старих імпортів.
+1. У новому проєкті Supabase виконайте міграції з папки [supabase/migrations](supabase/migrations) від найстарішої до найновішої. Для наявного проєкту застосуйте відсутні міграції перед поширенням нових збірок. Які з них уже є в базі, покаже [перевірка схеми](supabase/checks/02_schema_status.sql); запити в [supabase/checks](supabase/checks) лише читають дані. Новий клієнт використовує `sync_family_journal_v4`. Старі записи та черги зберігаються. Новий клієнт одноразово перечитає серверний журнал, щоб отримати інформацію про групи старих імпортів.
 2. У **Authentication → URL Configuration → Redirect URLs** додайте `familyexpenses://auth/callback`. У налаштуваннях кожного провайдера використовуйте HTTPS-адресу, яку показує Supabase, зазвичай `https://<project-ref>.supabase.co/auth/v1/callback`. [Перенаправлення в Supabase](https://supabase.com/docs/guides/auth/redirect-urls)
-3. Увімкніть Google, Azure та Apple у **Authentication → Sign In / Providers**. Для входу використовується OAuth із PKCE через браузер. Вимкніть решту способів реєстрації, зокрема електронну пошту й анонімний вхід.
+3. Увімкніть Google у **Authentication → Sign In / Providers**. Для входу використовується OAuth із PKCE через браузер. Вимкніть решту способів реєстрації, зокрема електронну пошту й анонімний вхід. Кнопки Microsoft та Apple у застосунку приховані: Apple потребує участі в Apple Developer Program і повернеться разом зі збіркою для iOS (список `providers` у `src/App.tsx`). Інструкції нижче залишено на майбутнє.
    - **Google.** Створіть OAuth-клієнт типу Web application і додайте Client ID та Client Secret у Supabase. Якщо проєкт має статус Testing, додайте облікові записи родини до списку тестових користувачів. [Google у Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
    - **Microsoft.** Зареєструйте застосунок у Microsoft Entra для особистих облікових записів Microsoft. У провайдері Azure вкажіть Client ID, Client Secret і Tenant URL `https://login.microsoftonline.com/consumers`. [Microsoft у Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure)
    - **Apple.** Зареєструйте Services ID для вебвходу і зв’яжіть його з основним App ID в Apple Developer. Укажіть Services ID першим у списку Client IDs провайдера Apple та додайте клієнтський секрет. Оновлюйте секрет до закінчення строку дії. Якщо застосунок ще не опубліковано в App Store з підтримкою Sign in with Apple, почніть перевірку синхронізації з Google і Microsoft. [Apple Developer](https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple), [Apple у Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple)
 4. Скопіюйте `.env.example` до `.env` і заповніть URL проєкту та публічний ключ Supabase. Секрети OAuth зберігаються у налаштуваннях провайдерів на сервері.
+
+Якщо учасник помилково створив власний журнал, він може перейти до сімейного: **Сімейний журнал → Приєднатися до іншого журналу**. Перехід можливий, доки в його журналі немає записів та інших учасників; порожній журнал видаляється.
 
 ## Увімкнути сімейне розпізнавання
 
@@ -44,7 +46,7 @@ npm run android -- --device
 npm run ios -- --device
 ```
 
-Запустіть команду для своєї платформи. Expo додає віджети з вихідних файлів у `plugins/`. Збірки `release` і профіль EAS `preview` містять JavaScript і можуть запускатися без Metro. В Expo Dashboard додайте змінні з `.env.example` до середовища `preview`. Після прив’язки проєкту через `eas init` запустіть `eas build --profile preview --platform all`. Для iOS потрібні участь в Apple Developer Program та реєстрація тестового iPhone для підпису ad hoc. Для робочої папки без Git перед командою EAS вкажіть `EAS_NO_VCS=1`. [Внутрішнє поширення Expo](https://docs.expo.dev/build/internal-distribution/), [Розширення iOS в EAS](https://docs.expo.dev/build-reference/app-extensions/)
+Запустіть команду для своєї платформи. Expo додає віджети з вихідних файлів у `plugins/`. Збірки `release` і профіль EAS `preview` містять JavaScript і можуть запускатися без Metro. В Expo Dashboard додайте змінні з `.env.example` до середовища `preview`. Після прив’язки проєкту через `eas init` запустіть `eas build --profile preview --platform android`. Номер збірки (`versionCode`) зберігається в EAS і збільшується автоматично (`appVersionSource: remote`, `autoIncrement`), тож нова збірка встановлюється поверх попередньої з тим самим ключем підпису. Для iOS потрібні участь в Apple Developer Program та реєстрація тестового iPhone для підпису ad hoc. Для робочої папки без Git перед командою EAS вкажіть `EAS_NO_VCS=1`. [Внутрішнє поширення Expo](https://docs.expo.dev/build/internal-distribution/), [Розширення iOS в EAS](https://docs.expo.dev/build-reference/app-extensions/)
 
 Для збірки під симулятор iOS без підпису використовуйте `eas build --profile preview-simulator --platform ios`.
 

@@ -61,6 +61,7 @@ const authStorage = {
 };
 
 const activeAccountKey = 'family_expenses_active_account';
+export const monoTokenKey = (account: string) => 'journal.' + account + '.mono';
 let accountWrite = Promise.resolve();
 function writeAccount(task: () => Promise<void>) {
   const operation = accountWrite.then(task, task);
@@ -85,7 +86,9 @@ const client = envUrl && envKey ? createClient(envUrl, envKey, {
       const forwardAbort = () => controller.abort();
       if (init?.signal?.aborted) forwardAbort();
       init?.signal?.addEventListener('abort', forwardAbort);
-      const timeout = setTimeout(forwardAbort, 12_000);
+      // A first full sync on a slow mobile network needs more time than ordinary requests.
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const timeout = setTimeout(forwardAbort, url.includes('/rpc/sync_family_journal') ? 45_000 : 12_000);
       try {
         return await fetch(input, { ...init, signal: controller.signal });
       } finally {
@@ -143,8 +146,11 @@ export const auth = {
     }
   },
   async signOut() {
+    const account = await activeAccount.read();
     const { error } = await configuredClient().auth.signOut({ scope: 'local' });
     if (error) throw error;
+    // The saved monobank token belongs to this person: do not leave it on a shared phone.
+    if (account) await SecureStore.deleteItemAsync(monoTokenKey(account)).catch(() => {});
     await activeAccount.clear();
   },
 };
@@ -188,5 +194,8 @@ export const api = {
 export function errorMessage(error: unknown, fallback: string) {
   const message = (error as { message?: string } | null)?.message;
   if (message === 'invalid_invite') return 'Код запрошення неправильний або термін його дії минув.';
+  if (message === 'already_member') {
+    return 'Перейти можна лише з порожнього журналу, у якому немає записів та інших учасників.';
+  }
   return fallback;
 }

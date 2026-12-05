@@ -337,6 +337,83 @@ test('two family accounts share local edits, retries, period totals and deletion
     assert.deepEqual((await ledger(params)).result,{merchant:'Тест'});
     assert.equal((await ledger(params)).requests,1);
     assert.equal((await ledger([family.id,'status',null,null,null,null,null,null,null,2,16000,8000])).tokens,11800);
+
+    // Reliability migration: restores, per-operation rejection, paged feed and leaving an empty journal.
+    await server.exec('reset role');
+    await server.exec(await readFile(new URL('../supabase/migrations/20261206090000_sync_reliability.sql', import.meta.url), 'utf8'));
+    await server.exec('set role authenticated');
+
+    // A purchase deleted earlier can be imported again from the same source.
+    const reimportId = randomUUID(), reimportKey = '3'.repeat(64);
+    const reimport = {...transport,id:randomUUID(),expenseId:reimportId,purchase:{...bankPurchase,monoKey:reimportKey}};
+    await first.store.enqueue(alice,family.id,reimport);
+    await syncV4(first.store,alice);
+    await first.store.enqueue(alice,family.id,{id:randomUUID(),expenseId:reimportId,kind:'delete'});
+    await syncV4(first.store,alice);
+    assert.ok(!(await first.store.readJournal(alice,family.id)).expenses.some(row => row.id === reimportId));
+    await first.store.enqueue(alice,family.id,{...reimport,id:randomUUID(),amountCents:330,purchase:{...reimport.purchase,originalMinor:330}});
+    const restored = await syncV4(first.store,alice);
+    assert.equal(restored.conflicts,undefined);
+    assert.equal((await first.store.readJournal(alice,family.id)).expenses.find(row => row.id === reimportId)?.amountCents,330);
+    await syncV4(second.store,bob);
+    assert.ok((await second.store.readJournal(bob,family.id)).expenses.some(row => row.id === reimportId));
+    // A live purchase still claims its source.
+    const duplicate = {...reimport,id:randomUUID(),expenseId:randomUUID()};
+    await first.store.enqueue(alice,family.id,duplicate);
+    assert.deepEqual((await syncV4(first.store,alice)).conflicts,[duplicate.id]);
+
+    // One invalid operation is rejected alone; the rest of the batch and the budget are kept.
+    const good = {...transport,id:randomUUID(),expenseId:randomUUID(),note:'Ціла операція'};
+    const bad = {...transport,id:randomUUID(),expenseId:randomUUID(),amountCents:-1};
+    const badBudget = rule(february,-1);
+    const goodBudget = rule('2027-03-01',5000);
+    await second.store.enqueue(bob,family.id,bad);
+    await second.store.enqueue(bob,family.id,good);
+    await second.store.enqueueBudget(bob,family.id,badBudget);
+    await second.store.enqueueBudget(bob,family.id,goodBudget);
+    const partial = await syncV4(second.store,bob);
+    assert.deepEqual(partial.rejected,[bad.id,badBudget.id]);
+    const afterPartial = await second.store.readJournal(bob,family.id);
+    assert.equal(afterPartial.pendingCount,0);
+    assert.ok(afterPartial.expenses.some(row => row.id === good.expenseId));
+    assert.ok(!afterPartial.expenses.some(row => row.id === bad.expenseId));
+    assert.equal(monthlyBudget(afterPartial.budgetRules,'2027-03-01'),5000);
+
+    // A large journal reaches a new phone in pages that end on whole revisions.
+    for (let page = 0; page < 3; page++) {
+      const operations = Array.from({length:100},(_,i) => ({...transport,id:randomUUID(),expenseId:randomUUID(),note:'Пакет ' + page + '-' + i}));
+      await v4(alice,{...await first.store.readSyncBatch(alice,family.id),operations});
+    }
+    while ((await syncV4(first.store,alice)).hasMore);
+    const third = sqlite();
+    try {
+      await third.store.initialize();
+      let pages = 0, response: JournalSyncResponse;
+      do {
+        response = await syncV4(third.store,alice);
+        pages++;
+        assert.ok(response.changes.length <= 200);
+      } while (response.hasMore);
+      assert.ok(pages >= 2);
+      const ids = (rows: { id: string }[]) => rows.map(row => row.id).sort();
+      assert.deepEqual(ids((await third.store.readJournal(alice,family.id)).expenses),ids((await first.store.readJournal(alice,family.id)).expenses));
+    } finally { third.db.close(); }
+
+    // Someone who created a journal by mistake can move to the family journal while theirs is empty.
+    const mistaken = randomUUID();
+    await server.exec('reset role');
+    await server.query('insert into auth.users values ($1)',[mistaken]);
+    await server.exec('set role authenticated');
+    const empty = await query<Family>(mistaken,'public.create_family($1)',['UTC']);
+    await assert.rejects(query(mistaken,'public.join_family($1)',['0000-0000-0000']),/invalid_invite/);
+    assert.deepEqual(await query(mistaken,'public.join_family($1)',[rotated.code]),family);
+    assert.deepEqual(await query(mistaken,'public.join_family($1)',[rotated.code]),family);
+    await assert.rejects(query(mistaken,'public.sync_family_expenses($1, 0, $2)',[empty.id,'[]']),/family_required/);
+    // A journal with records, or with other members, cannot be left this way.
+    await query(stranger,'public.sync_family_expenses($1, 0, $2)',[anotherFamily.id,JSON.stringify([{...transport,id:randomUUID(),expenseId:randomUUID()}])]);
+    await assert.rejects(query(stranger,'public.join_family($1)',[rotated.code]),/already_member/);
+    await assert.rejects(query(alice,'public.join_family($1)',[(await query<{ code: string }>(stranger,'public.get_family_invitation(false)')).code]),/already_member/);
+    assert.deepEqual(await query(stranger,'public.get_family()'),anotherFamily);
   } finally {
     first.db.close();
     second.db.close();
@@ -361,4 +438,37 @@ test('imports stay atomic at the sync batch boundary and repeated saves roll bac
     await assert.rejects(store.enqueueImport('a','f',[create(),group[0]]),/вже імпортовано/);
     assert.equal((await store.readJournal('a','f')).expenses.length,101);
   } finally {db.close();}
+});
+
+test('editing an open draft never turns into a second, ignored create', async () => {
+  const { db,store } = sqlite();
+  try {
+    await store.initialize();
+    const order = { merchant:'Ринок', currency:'USD', originalMinor:1000, lines:[] } as unknown as import('../src/purchase.ts').PurchaseDraft['order'];
+    const draft = { id:randomUUID(), operationId:randomUUID(), date:'2026-12-05', note:'', category:'other' as const, order };
+    const edit = (): Operation => ({ id:randomUUID(), expenseId:draft.id, kind:'create', amountCents:900, category:'home', spentOn:'2026-12-05', note:'Правка' });
+
+    // The draft is still open: the edit becomes its create.
+    await store.writeDraft('a','f',draft);
+    const first = edit();
+    await store.finishDraft('a','f',draft.operationId,first);
+    let batch = await store.readSyncBatch('a','f');
+    assert.deepEqual(batch.operations.map(op => op.kind),['create']);
+    assert.deepEqual(await store.readDrafts('a','f'),[]);
+
+    // The sync loop already queued the draft: the edit is an update, and a stale draft cannot be rewritten.
+    const reopened = { ...draft, operationId:randomUUID() };
+    await store.writeDraft('a','f',reopened);
+    await store.completeDraft('a','f',reopened,{ ...edit(), id:reopened.operationId });
+    assert.equal(await store.replaceDraft('a','f',reopened.operationId,{ ...reopened, operationId:randomUUID() }),false);
+    await store.finishDraft('a','f',reopened.operationId,edit());
+    batch = await store.readSyncBatch('a','f');
+    assert.deepEqual(batch.operations.map(op => op.kind),['create','create','update']);
+
+    // Deleting a draft that already became a purchase deletes the purchase.
+    await store.discardDraft('a','f',reopened,randomUUID());
+    batch = await store.readSyncBatch('a','f');
+    assert.equal(batch.operations.at(-1)?.kind,'delete');
+    assert.ok(!(await store.readJournal('a','f')).expenses.some(row => row.id === draft.id));
+  } finally { db.close(); }
 });

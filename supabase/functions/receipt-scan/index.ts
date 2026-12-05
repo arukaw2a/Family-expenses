@@ -132,7 +132,9 @@ Deno.serve(async (req) => {
       typeof mime !== 'string' ||
       !Object.hasOwn(prefixes, mime) ||
       !prefixes[mime].test(image) ||
-      !/^[a-z0-9+/]+={0,2}$/i.test(image)
+      !/^[a-z0-9+/]+={0,2}$/i.test(image) ||
+      // RIFF is shared by WAV, AVI and others: only accept the WebP form.
+      (mime === 'image/webp' && atob(image.slice(0, 16)).slice(8, 12) !== 'WEBP')
     )
       return response(400, { code: 'image' });
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(image));
@@ -180,7 +182,11 @@ Deno.serve(async (req) => {
           result = validateReceipt(JSON.parse(choice.message.content));
           status = 200;
         }
-      } else if ([400, 401, 403, 404].includes(answer.status)) {
+      } else if (answer.status === 400) {
+        // An image the model cannot read or an answer outside the schema. Tokens may already be spent,
+        // so the reservation stays charged and the person is asked for another photo.
+        status = 422;
+      } else if ([401, 403, 404].includes(answer.status)) {
         used = 0;
         code = 'setup';
         status = 503;

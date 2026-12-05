@@ -110,10 +110,32 @@ test('monobank adapter returns completed debits and sends the token only to mono
   const send = t.mock.method(globalThis, 'fetch', async () =>
     Response.json([debit, { ...debit, hold: true }, { ...debit, amount: 50 }]),
   );
-  assert.deepEqual(await monoEntries('test-bank', 'card/x'), [debit]);
+  const page = await monoEntries('test-bank', 'card/x');
+  assert.deepEqual(page.entries, [debit]);
+  assert.equal(page.olderTo, undefined);
   const [url, options] = send.mock.calls[0].arguments as unknown as [string, RequestInit];
   assert.ok(url.startsWith('https://api.monobank.ua/personal/statement/card%2Fx/'));
   assert.deepEqual(options.headers, { 'X-Token': 'test-bank' });
+});
+
+test('a full monobank page offers the older part of the 30-day window without repeating rows', async (t) => {
+  const { MONO_PAGE, mergeMonoEntries, monoEntries } = await import('../src/importServices.ts');
+  const to = 2_000_000_000;
+  const from = to - 30 * 86400;
+  const row = (i: number) => ({ id: 'n' + i, time: to - i * 60, amount: -100 - i, hold: false, description: 'Покупка' });
+  const full = Array.from({ length: MONO_PAGE }, (_, i) => row(i));
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json(full));
+  const first = await monoEntries('test-bank', 'card', to);
+  assert.equal(first.entries.length, MONO_PAGE);
+  assert.equal(first.olderTo, to - (MONO_PAGE - 1) * 60);
+  send.mock.mockImplementation(async () => Response.json([row(MONO_PAGE - 1), row(MONO_PAGE)]));
+  const second = await monoEntries('test-bank', 'card', first.olderTo, first.from);
+  const [url] = send.mock.calls[1].arguments as unknown as [string];
+  assert.ok(url.endsWith('/' + from + '/' + first.olderTo));
+  assert.equal(second.olderTo, undefined);
+  const merged = mergeMonoEntries(first.entries, second.entries);
+  assert.equal(merged.length, MONO_PAGE + 1);
+  assert.equal(merged.at(-1)?.id, 'n' + MONO_PAGE);
 });
 
 test('all 30 annotated PNGs exist and their expected responses satisfy receipt-v1', async () => {

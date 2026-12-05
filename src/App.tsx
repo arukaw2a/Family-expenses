@@ -13,10 +13,9 @@ import { Action, color, ErrorText, Icon, Loading, Sheet, styles as sharedStyles,
 import { useThemed, usePalette as useThemePalette } from './ui';
 import { useConnection } from './useJournal';
 
+// Apple sign-in needs an Apple Developer Program membership; add it back here once the iOS build ships.
 const providers = [
   { id: 'google', label: 'Google', icon: 'logo-google' },
-  { id: 'azure', label: 'Microsoft', icon: 'logo-microsoft' },
-  { id: 'apple', label: 'Apple ID', icon: 'logo-apple' },
 ] as const;
 
 let storePromise: Promise<LocalStore> | undefined;
@@ -124,17 +123,39 @@ function FamilySetup({ onEnter, online, onSignOut }: {
   </Intro>;
 }
 
-function FamilySheet({ online, authenticated, onClose, onSignOut }: {
+function FamilySheet({ online, authenticated, onClose, onSignOut, onJoin }: {
   online: boolean; authenticated: boolean; onClose: () => void; onSignOut: () => Promise<void>;
+  onJoin: (code: string) => Promise<void>;
 }) {
   const shared = useThemed(sharedStyles);
   const styles = useThemed(localStyles);
+  const color = useThemePalette();
 
   const [invitation, setInvitation] = useState<{ code: string; expiresAt: string }>();
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState('');
+
+  async function join() {
+    const code = joinCode.replace(/[-\s]/g, '');
+    if (!/^[0-9A-F]{12}$/i.test(code)) {
+      setJoinError('Введіть 12 символів коду запрошення.');
+      return;
+    }
+    setJoining(true);
+    setJoinError('');
+    try {
+      await onJoin(code);
+    } catch (issue) {
+      setJoinError(errorMessage(issue, 'Не вдалося приєднатися. Перевірте з’єднання та спробуйте ще раз.'));
+    } finally {
+      setJoining(false);
+    }
+  }
 
   const fetchInvitation = useCallback(async (rotate: boolean) => {
     setBusy(true);
@@ -212,6 +233,17 @@ function FamilySheet({ online, authenticated, onClose, onSignOut }: {
       />
     </View>
     {error ? <ErrorText text={error} /> : null}
+    <View style={styles.setupCard}>
+      <Text style={styles.cardTitle}>Приєднатися до іншого журналу</Text>
+      <Text style={shared.body}>Якщо журнал створено помилково, введіть код запрошення родини. Перейти можна, доки в журналі немає записів та інших учасників.</Text>
+      <TextInput
+        accessibilityLabel="Код запрошення" value={joinCode} onChangeText={setJoinCode} autoCapitalize="characters"
+        maxLength={24} autoCorrect={false} placeholder="XXXX-XXXX-XXXX" placeholderTextColor={color.muted} style={shared.input}
+      />
+      <Action text="Приєднатися" variant="light" busy={joining} disabled={!online || !authenticated || joining}
+        onPress={() => void join()} />
+      {joinError ? <ErrorText text={joinError} /> : null}
+    </View>
     <Action text="Вийти з облікового запису" icon="log-out-outline" variant="danger" busy={signingOut} onPress={signOut} />
   </Sheet>;
 }
@@ -261,11 +293,24 @@ function Workspace({ store, account, authenticated, onSignOut, quickExpense, con
     return () => { cancelled = true; };
   }, [store, account, online, authenticated, retry]);
 
+  async function joinAnother(code: string) {
+    if (!family) return;
+    // The server only allows leaving an empty journal; also keep changes not yet sent from this phone.
+    const local = await store.readJournal(account, family.id);
+    if (local.expenses.length || local.pendingCount) {
+      throw new Error('already_member');
+    }
+    const next = await api.joinFamily(code);
+    showFamilySheet(false);
+    await enterFamily(next, false);
+  }
+
   if (family) return <>
     <Journal store={store} account={account} family={family}
       online={online} foreground={foreground} authenticated={authenticated} openFamily={() => showFamilySheet(true)}
       quickExpense={familySheet ? null : quickExpense} consumeQuickExpense={consumeQuickExpense} />
-    {familySheet && <FamilySheet online={online} authenticated={authenticated} onClose={() => showFamilySheet(false)} onSignOut={onSignOut} />}
+    {familySheet && <FamilySheet online={online} authenticated={authenticated} onClose={() => showFamilySheet(false)}
+      onSignOut={onSignOut} onJoin={joinAnother} />}
   </>;
 
   if (error || !online || !authenticated) return <Intro title="Сімейний журнал">

@@ -156,6 +156,65 @@ export class LocalStore {
     }));
   }
 
+  /**
+   * Replaces an open draft. Returns false when the draft is gone or was replaced meanwhile,
+   * for example because the sync loop already queued it as a purchase.
+   */
+  replaceDraft(account: string, family: string, expectedOperationId: string, draft: PurchaseDraft) {
+    return this.schedule(async () => {
+      let replaced = false;
+      await this.db.withExclusiveTransactionAsync(async tx => {
+        if (!await this.currentDraft(tx, account, family, draft.id, expectedOperationId)) return;
+        await tx.runAsync('UPDATE purchase_drafts SET body=? WHERE account_id=? AND family_id=? AND id=?',
+          JSON.stringify(draft), account, family, draft.id);
+        replaced = true;
+      });
+      return replaced;
+    });
+  }
+
+  /**
+   * Turns an open draft into a queued operation. If the sync loop already queued the draft as a
+   * create, the edit is queued as an update of that purchase instead of a second, ignored create.
+   */
+  finishDraft(account: string, family: string, expectedOperationId: string, operation: Operation) {
+    return this.schedule(() => this.db.withExclusiveTransactionAsync(async tx => {
+      const open = await this.currentDraft(tx, account, family, operation.expenseId, expectedOperationId);
+      const queued = open || operation.kind === 'delete' ? operation : { ...operation, kind: 'update' as const };
+      await tx.runAsync('INSERT INTO expense_outbox (account_id, family_id, operation_id, body) VALUES (?, ?, ?, ?)',
+        account, family, queued.id, JSON.stringify(queued));
+      await tx.runAsync('DELETE FROM purchase_drafts WHERE account_id=? AND family_id=? AND id=?', account, family, operation.expenseId);
+    }));
+  }
+
+  /** Removes an open draft, or deletes the purchase the sync loop already made from it. */
+  discardDraft(account: string, family: string, draft: PurchaseDraft, deleteOperationId: string) {
+    return this.schedule(() => this.db.withExclusiveTransactionAsync(async tx => {
+      const open = await this.currentDraft(tx, account, family, draft.id, draft.operationId);
+      if (!open) {
+        const operation: Operation = { kind: 'delete', id: deleteOperationId, expenseId: draft.id };
+        await tx.runAsync('INSERT INTO expense_outbox (account_id, family_id, operation_id, body) VALUES (?, ?, ?, ?)',
+          account, family, operation.id, JSON.stringify(operation));
+      }
+      await tx.runAsync('DELETE FROM purchase_drafts WHERE account_id=? AND family_id=? AND id=?', account, family, draft.id);
+    }));
+  }
+
+  private async currentDraft(tx: SqlExecutor, account: string, family: string, id: string, operationId: string) {
+    const row = await tx.getFirstAsync<StoredBody>(
+      'SELECT body FROM purchase_drafts WHERE account_id=? AND family_id=? AND id=?', account, family, id,
+    );
+    return Boolean(row && (JSON.parse(row.body) as PurchaseDraft).operationId === operationId);
+  }
+
+  /** Forgets the sync position, for example after the server was restored from a backup. */
+  resetCursors(account: string, family: string) {
+    return this.schedule(() => this.db.withExclusiveTransactionAsync(async tx => {
+      await tx.runAsync('DELETE FROM expense_cursors WHERE account_id=? AND family_id=?', account, family);
+      await tx.runAsync('DELETE FROM budget_cursors WHERE account_id=? AND family_id=?', account, family);
+    }));
+  }
+
   readDrafts(account: string, family: string) {
     return this.schedule(async () => (await this.db.getAllAsync<StoredBody>(
       'SELECT body FROM purchase_drafts WHERE account_id=? AND family_id=?',account,family,
