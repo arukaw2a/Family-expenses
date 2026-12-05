@@ -193,19 +193,37 @@ Deno.serve(async (req) => {
         used = 0;
         code = 'setup';
         status = 503;
+      } else if (answer.status === 413) {
+        // Groq refused the request as too large before reading it.
+        used = 0;
+        code = 'image';
+        status = 413;
+      } else if (answer.status >= 500 || answer.status === 498) {
+        // Groq is down or over capacity: nothing was read, nothing is charged, and the same photo can be sent
+        // again after a short pause. Charging the reservation would also teach the forecast a false cost.
+        used = 0;
+        retry = seconds(answer.headers.get('retry-after')) ?? 30;
+        code = 'waiting';
+        status = 503;
       }
     } catch {
       /* Leave the reservation charged if the upstream result is unknown. */
     }
-    const updated = await ledger('finish', {
-      p_id: requestId,
-      p_result: result,
-      p_tokens: used,
-      p_remaining: remaining,
-      p_reset_seconds: reset,
-      p_retry_seconds: retry,
-      p_usage: usage,
-    });
+    const finish = () =>
+      ledger('finish', {
+        p_id: requestId,
+        p_result: result,
+        p_tokens: used,
+        p_remaining: remaining,
+        p_reset_seconds: reset,
+        p_retry_seconds: retry,
+        p_usage: usage,
+      });
+    let updated: Ledger | undefined;
+    for (let attempt = 0; attempt < 3 && !updated; attempt++) updated = await finish().catch(() => undefined);
+    // A recognised receipt is already paid for: return it even if the ledger could not record it. The attempt
+    // then turns failed after 90 seconds and keeps its reservation charged, the cautious side.
+    if (!updated) return result ? response(200, { receipt: result }) : response(503, { code: 'unavailable' });
     return response(status, result ? { receipt: result, quota: quota(updated) } : { code, quota: quota(updated) });
   } catch {
     return response(503, { code: 'unavailable' });

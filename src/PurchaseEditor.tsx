@@ -8,7 +8,7 @@ import { blankLine, readMeasure } from './importDraft';
 import type { DraftLine } from './importDraft';
 import { allocate, formatMoney, moneyText, parseMinor, pricedPurchase, validPurchaseDate } from './purchase';
 import type { Order, PurchaseDraft, Rate } from './purchase';
-import { exchangeRate, isoNumber, RateUnavailable } from './exchange';
+import { exchangeRate, isoNumber, quoteMoment, RateUnavailable, sourceName } from './exchange';
 import { Action, Amount, CategoryIcon, Chip, ErrorText, HeroCard, Panel, radius, space, type, useShared, usePalette } from './ui';
 
 const currencyChoices = Object.fromEntries(Object.keys(isoNumber).map((code) => [code, code])) as Record<
@@ -287,7 +287,7 @@ export function PurchaseEditor({
           <Text style={[type.label, { color: c.onInverseSurfaceMuted }]}>Разом до журналу</Text>
           <Amount inverse text={formatEuros(euroPreview)} />
           {foreign && rate && <Text style={[type.caption, { color: c.onInverseSurfaceMuted, textAlign: 'center' }]}>
-            {formatMoney(amount ?? 0, data.currency)} за курсом {rate.source === 'historical' ? 'збереженого платежу' : rate.source}
+            {formatMoney(amount ?? 0, data.currency)} за курсом {rate.source === 'historical' ? 'збереженого платежу' : sourceName(rate.source)}
           </Text>}
         </HeroCard>
       )}
@@ -319,8 +319,7 @@ export function PurchaseEditor({
           1 {data.currency} ≈ {Number(rate.eurPerUnit).toLocaleString('uk-UA', { maximumFractionDigits: 8 })} €.{' '}
           {rate.source === 'historical'
             ? 'За збереженою сумою історичного платежу.'
-            : 'Курс ' + rate.source + ' на ' +
-              (rate.quotedAt.length === 10 ? rate.quotedAt : new Date(rate.quotedAt).toLocaleString('uk-UA')) + '.'}
+            : 'Курс ' + sourceName(rate.source) + ' на ' + quoteMoment(rate.quotedAt) + '.'}
         </Text>
       )}
       {foreign && !sameValue && euroPreview === undefined && !mismatchedBank && (

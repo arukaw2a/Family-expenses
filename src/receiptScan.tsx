@@ -97,6 +97,10 @@ export function useReceiptScan(available: boolean, familyId: string) {
     if (result.code === 'waiting' || result.code === 'processing' || result.code === 'limited')
       throw new Error('Зачекайте й повторіть запит.');
     if (result.code === 'setup') throw new Error('Розпізнавання ще не підключено.');
+    if (result.code === 'image') throw new Error('Фото завелике або пошкоджене. Оберіть інше фото чи обріжте зайве.');
+    if (result.code === 'auth') throw new Error('Увійдіть знову, щоб розпізнати чек.');
+    if (result.code === 'family') throw new Error('Розпізнавання доступне лише для вашого сімейного журналу.');
+    if (result.code === 'unavailable') throw new Error('Сервіс розпізнавання тимчасово недоступний. Спробуйте пізніше.');
     throw new Error('Не вдалося розпізнати фото. Спробуйте чіткіший знімок або введіть покупку вручну.');
   }
   return { quota, problem, offline: offline || !available, scan, refresh };

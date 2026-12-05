@@ -172,7 +172,8 @@ export async function scanRequest<T>(payload?: { requestId: string; mime: string
       headers: { apikey: envKey!, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
       body: payload ? JSON.stringify(payload) : undefined, signal:controller.signal,
     });
-    return await result.json() as T;
+    // A gateway error page is not JSON: report it as an unavailable service, not as a parser message.
+    return await result.json().catch(() => ({ code: 'unavailable' })) as T;
   } finally { clearTimeout(timer); }
 }
 

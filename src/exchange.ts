@@ -87,7 +87,10 @@ let cached: { obtained: number; rows: Pair[] } | undefined;
 let ongoing: Promise<Pair[]> | undefined;
 async function pairs() {
   if (cached && Date.now() - cached.obtained < 60_000) return cached.rows;
+  // A failure is remembered for a minute as an empty list: the NBU answers meanwhile, and monobank's public
+  // limit is not hit again on every sync.
   ongoing ??= array<Pair>('https://api.monobank.ua/bank/currency')
+    .catch(() => [] as Pair[])
     .then((rows) => {
       cached = { obtained: Date.now(), rows };
       return rows;
@@ -106,9 +109,7 @@ export class RateUnavailable extends Error {
 }
 export async function exchangeRate(currency: string): Promise<Rate | null> {
   if (currency === 'EUR') return null;
-  const rows = await pairs().catch(() => {
-    throw new RateUnavailable();
-  });
+  const rows = await pairs();
   const now = new Date();
   const code = isoNumber[currency];
   const mono = code && monoRate(rows, code, now);
@@ -142,3 +143,9 @@ export async function exchangeRate(currency: string): Promise<Rate | null> {
     convertedAt: new Date().toISOString(),
   };
 }
+
+/** The rate source as people read it: «НБУ», not the stored id. */
+export const sourceName = (source: string) => (source === 'NBU' ? 'НБУ' : source);
+/** «05.12.2026» for an NBU day, date and time for a monobank quote. */
+export const quoteMoment = (quotedAt: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(quotedAt) ? quotedAt.split('-').reverse().join('.') : new Date(quotedAt).toLocaleString('uk-UA');

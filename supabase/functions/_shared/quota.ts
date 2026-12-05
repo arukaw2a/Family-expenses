@@ -6,7 +6,7 @@
 // `low` holds with probability 90 % (the worst case shown to people) and `high` with 50 %.
 
 export const reservation = 8_000;
-export const bucket = 250;
+export const bucket = 100;
 export const halfLifeDays = 21;
 /** Pessimistic pseudo-attempts for a family without history; their total weight equals five real attempts. */
 export const prior = [3_000, 4_000, 5_000, 8_000];
@@ -14,7 +14,7 @@ export const priorWeight = 5;
 export const lowLevel = 0.9;
 export const highLevel = 0.5;
 /** Buckets of one convolution: the step grows with large daily budgets so a status call stays cheap. */
-const maxBuckets = 1_000;
+const maxBuckets = 2_000;
 const maxPhotos = 1_000;
 const day = 86_400_000;
 
@@ -48,7 +48,7 @@ export type Ledger = {
   blockedUntil?: string | null;
 };
 
-/** Bucket size for a budget: 250 tokens, coarser only when the budget would need more than 1000 buckets. */
+/** Bucket size for a budget: 100 tokens, coarser only when the budget would need more than 2000 buckets. */
 export const unitFor = (maxBudget: number) => bucket * Math.max(1, Math.ceil(maxBudget / bucket / maxBuckets));
 
 /** Probability of each cost in buckets of `unit` tokens, rounded up. Recent attempts weigh more. */

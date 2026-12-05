@@ -284,7 +284,14 @@ function Workspace({ store, account, authenticated, onSignOut, quickExpense, con
           setError('');
           // Refresh details such as the creation date; a failure here keeps the cached journal.
           if (online && authenticated) {
-            const remote = await api.getFamily().catch(() => null);
+            const remote = await api.getFamily().catch(() => undefined);
+            // The account joined another journal on a different phone: follow the server, or this phone
+            // would keep syncing a journal it no longer belongs to.
+            if (!cancelled && remote && remote.id !== cached.id) {
+              await store.setFamily(account, remote);
+              if (!cancelled) setFamily(remote);
+              return;
+            }
             if (!cancelled && remote?.id === cached.id && remote.createdOn !== cached.createdOn) {
               await store.setFamily(account, remote);
               if (!cancelled) setFamily(remote);
@@ -321,7 +328,7 @@ function Workspace({ store, account, authenticated, onSignOut, quickExpense, con
   }
 
   if (family) return <>
-    <Journal store={store} account={account} family={family}
+    <Journal key={family.id} store={store} account={account} family={family}
       online={online} foreground={foreground} authenticated={authenticated} openFamily={() => showFamilySheet(true)}
       quickExpense={familySheet ? null : quickExpense} consumeQuickExpense={consumeQuickExpense} />
     {familySheet && <FamilySheet online={online} authenticated={authenticated} onClose={() => showFamilySheet(false)}

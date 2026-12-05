@@ -36,8 +36,10 @@ export function Donut({ parts, size = 168, stroke = 22, children }: {
  * Twelve monthly bars on the dark hero card. The current month is peach, months over budget are cocoa,
  * a dotted line marks the monthly budget. Each bar opens its month.
  */
-export function MonthBars({ months, budget, current, onSelect, height = 120 }: {
-  months: number[]; budget: number | null; current: number | null; onSelect: (month: number) => void; height?: number;
+/** `budget` draws the dashed line; `budgets` holds the budget that applied to each month, for the colouring. */
+export function MonthBars({ months, budget, budgets, current, onSelect, height = 120 }: {
+  months: number[]; budget: number | null; budgets?: (number | null)[]; current: number | null;
+  onSelect: (month: number) => void; height?: number;
 }) {
   const c = usePalette();
   // Three-letter names need about 30 dp per month; narrower charts show one letter.
@@ -52,7 +54,8 @@ export function MonthBars({ months, budget, current, onSelect, height = 120 }: {
         borderColor: c.inversePrimary, opacity: 0.6,
       }} />}
       {months.map((value, month) => {
-        const over = budget !== null && value > budget;
+        const limit = budgets ? budgets[month] ?? null : budget;
+        const over = limit !== null && value > limit;
         const color = month === current ? c.progress : over ? c.over : c.inverseSurfaceRaised;
         return <Pressable key={month} onPress={() => onSelect(month)} accessibilityRole="button"
           accessibilityLabel={labels[month] + ': ' + formatEurosShort(value) + (over ? ', понад орієнтир' : '')}

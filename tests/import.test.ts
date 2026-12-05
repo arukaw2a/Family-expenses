@@ -101,6 +101,23 @@ test('live monobank conversion uses the EUR sell rate and cross rates in the cor
   assert.equal((await exchangeRate('JPY'))?.eurPerUnit, '0.005000000000');
   assert.equal((await exchangeRate('JPY'))?.source, 'NBU');
 });
+test('when monobank is down the NBU rate is used, and monobank is not asked again for a minute', async (t) => {
+  // A fresh module instance: the one above remembers monobank's answer for a minute.
+  const { exchangeRate: fresh } = (await import('../src/exchange.ts?monobank-down' as string)) as typeof import('../src/exchange.ts');
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(url);
+    if (url.startsWith('https://api.monobank.ua')) return new Response('Too many requests', { status: 429 });
+    return Response.json([
+      { cc: 'EUR', rate_per_unit: 50 },
+      { cc: 'USD', rate_per_unit: 40 },
+    ]);
+  });
+  const rate = await fresh('USD');
+  assert.deepEqual([rate?.source, rate?.eurPerUnit], ['NBU', '0.800000000000']);
+  await fresh('USD');
+  assert.equal(calls.filter((url) => url.startsWith('https://api.monobank.ua')).length, 1);
+});
 test('monobank adapter returns completed debits and sends the token only to monobank', async (t) => {
   const { monoEntries } = await import('../src/importServices.ts');
   const debit = { id: 'abc', time: 1, amount: -100, hold: false, description: 'Покупка' };

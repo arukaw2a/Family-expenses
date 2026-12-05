@@ -38,6 +38,7 @@ export function useJournal(store: LocalStore, account: string, family: string, c
   const mounted = useRef(false);
   const working = useRef(false);
   const requested = useRef(false);
+  const caughtUp = useRef(false);
 
   const reload = useCallback(async () => {
     try {
@@ -83,7 +84,12 @@ export function useJournal(store: LocalStore, account: string, family: string, c
       let cursorsReset = false;
       do {
         requested.current = false;
-        const batch = await store.readSyncBatch(account, family);
+        // Changes are sent only once this phone has caught up with the server. During a paged catch-up the rows
+        // they produce arrive in a later page, while the outbox would already have dropped them: the entry
+        // would vanish and the status would say everything is synced.
+        const full = await store.readSyncBatch(account, family);
+        const withheld = !caughtUp.current && Boolean(full.operations.length || full.budgetOperations.length);
+        const batch = withheld ? { ...full, operations: [], budgetOperations: [] } : full;
         let result;
         try {
           result = await api.sync(family, batch);
@@ -91,6 +97,7 @@ export function useJournal(store: LocalStore, account: string, family: string, c
           // The server is behind this phone, e.g. after a restore from backup: read the journal again.
           if (!isCursorRejection(issue) || cursorsReset) throw issue;
           cursorsReset = true;
+          caughtUp.current = false;
           await store.resetCursors(account, family);
           requested.current = true;
           continue;
@@ -106,7 +113,8 @@ export function useJournal(store: LocalStore, account: string, family: string, c
           else if (result.conflicts?.length) setConflict('Цю покупку вже оновили на іншому пристрої.');
           setSyncError(false);
         }
-        if (sent || result.hasMore) requested.current = true;
+        caughtUp.current = !result.hasMore;
+        if (sent || withheld || result.hasMore) requested.current = true;
       } while (requested.current && connected.current && mounted.current);
     } catch {
       if (mounted.current) setSyncError(true);

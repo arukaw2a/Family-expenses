@@ -6,6 +6,7 @@ import {
   monthlyTotals, offsetForDate, summarizePeriod, todayIn,
 } from './domain';
 import type { Category, Expense, Family, Operation, Period } from './domain';
+import { sourceName } from './exchange';
 import { AddSheet, recentTemplates } from './AddSheet';
 import type { Template } from './AddSheet';
 import { BudgetTab } from './BudgetTab';
@@ -114,6 +115,12 @@ export function Journal({
   const yearMonths = useMemo(() => monthlyTotals(journal.expenses, yearRange.start), [journal.expenses, yearRange.start]);
   const thisYear = yearRange.start.slice(0, 4) === today.slice(0, 4);
   const yearBudget = monthlyBudget(journal.budgetRules, thisYear ? dateRange(today, 'month').start : yearRange.start.slice(0, 4) + '-12-01');
+  // Each month is judged against the budget that applied to it.
+  const yearBudgets = useMemo(
+    () => Array.from({ length: 12 }, (_, index) =>
+      monthlyBudget(journal.budgetRules, yearRange.start.slice(0, 4) + '-' + String(index + 1).padStart(2, '0') + '-01')),
+    [journal.budgetRules, yearRange.start],
+  );
   const shownMonths = period === 'year' ? monthlyTotals(summary.items, range.start).filter((value) => value > 0).length : 0;
 
   const results = useMemo(
@@ -210,7 +217,7 @@ export function Journal({
         onEditBudget: () => setBudgetForm(true),
       }}
       year={{
-        ...yearSummary, label: displayPeriod(yearRange, 'year'), months: yearMonths, budget: yearBudget,
+        ...yearSummary, label: displayPeriod(yearRange, 'year'), months: yearMonths, budget: yearBudget, budgets: yearBudgets,
         current: thisYear ? Number(today.slice(5, 7)) - 1 : null,
         onPrevious: yearNeighbours.previous === undefined ? undefined : () => setYearOffset(yearNeighbours.previous!),
         onNext: yearNeighbours.next === undefined ? undefined : () => setYearOffset(yearNeighbours.next!),
@@ -247,7 +254,7 @@ export function Journal({
         {detailPurchase && detailPurchase.currency !== 'EUR'
           ? '\n' + formatMoney(detailPurchase.originalMinor, detailPurchase.currency) + (
             detailPurchase.rate?.source === 'historical' ? ', за збереженою сумою'
-              : detailPurchase.rate?.source ? ', курс ' + detailPurchase.rate.source : '')
+              : detailPurchase.rate?.source ? ', курс ' + sourceName(detailPurchase.rate.source) : '')
           : ''}
       </Text>
       {detail.main.pending && <Text style={[type.caption, { color: palette.onSurfaceMuted }]}>Поки збережено лише на цьому телефоні</Text>}

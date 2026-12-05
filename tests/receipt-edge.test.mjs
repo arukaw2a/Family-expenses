@@ -177,14 +177,20 @@ test('receipt endpoint reports usage to the ledger, answers with the forecast an
     ],
     flags: [],
   };
-  let handle, groq, finished;
+  let handle, groq, finished, ledgerFails = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.endsWith('/auth/v1/user')) return Response.json({ id: 'person' });
     if (url.endsWith('/rest/v1/rpc/get_family')) return Response.json({ id: 'allowed-family' });
     if (url.endsWith('/rpc/receipt_scan_ledger')) {
       const body = JSON.parse(options.body);
       assert.ok('p_usage' in body);
-      if (body.p_action === 'finish') finished = body;
+      if (body.p_action === 'finish') {
+        if (ledgerFails > 0) {
+          ledgerFails--;
+          return new Response('database down', { status: 500 });
+        }
+        finished = body;
+      }
       const now = new Date().toISOString();
       return Response.json({
         state: body.p_action === 'claim' ? 'claimed' : 'status',
@@ -246,6 +252,15 @@ test('receipt endpoint reports usage to the ledger, answers with the forecast an
     assert.equal((await (await handle(request())).json()).code, 'exhausted');
     assert.equal(finished.p_retry_seconds, 3600, 'a daily refusal without retry-after blocks for an hour');
 
+    groq = () => Response.json({ error: { message: 'Service Unavailable' } }, { status: 503 });
+    const down = await handle(request());
+    assert.equal(down.status, 503);
+    assert.equal((await down.json()).code, 'waiting');
+    assert.deepEqual([finished.p_tokens, finished.p_retry_seconds], [0, 30], 'an outage is neither charged nor a cost sample');
+    groq = () => Response.json({ error: { message: 'Request Entity Too Large' } }, { status: 413 });
+    const large = await handle(request());
+    assert.deepEqual([large.status, (await large.json()).code, finished.p_tokens], [413, 'image', 0]);
+
     groq = () =>
       Response.json(
         { error: { message: 'Rate limit reached for model on tokens per minute (TPM): Limit 6000.' } },
@@ -254,6 +269,15 @@ test('receipt endpoint reports usage to the ledger, answers with the forecast an
     const minute = await handle(request());
     assert.equal((await minute.json()).code, 'waiting');
     assert.equal(finished.p_usage.daily, undefined);
+
+    // The ledger fails three times while recording a recognised receipt: the paid result still reaches the app.
+    groq = () =>
+      Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(receipt) } }], usage: { total_tokens: 3000 } });
+    ledgerFails = 3;
+    const kept = await handle(request());
+    assert.equal(kept.status, 200);
+    assert.equal((await kept.json()).receipt.merchant, 'Магазин');
+    assert.equal(ledgerFails, 0);
   } finally {
     delete globalThis.Deno;
   }

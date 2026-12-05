@@ -4,5 +4,5 @@
     "strict": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["index.ts", "src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts"]
+  "include": ["index.ts", "src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "supabase/functions/**/*.ts"]
 }

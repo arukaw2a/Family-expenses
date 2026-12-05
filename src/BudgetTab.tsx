@@ -77,7 +77,7 @@ export function BudgetTab({ view, onView, month, year, onCategory, bottomInset }
     onPrevious?: () => void; onNext?: () => void; onEditBudget: () => void;
   };
   year: Breakdown & {
-    label: string; months: number[]; budget: number | null; current: number | null;
+    label: string; months: number[]; budget: number | null; budgets: (number | null)[]; current: number | null;
     onPrevious?: () => void; onNext?: () => void; onMonth: (month: number) => void;
   };
   onCategory: (category: Category, view: BudgetView) => void;
@@ -89,7 +89,7 @@ export function BudgetTab({ view, onView, month, year, onCategory, bottomInset }
   const parts = categoryIds.map((key) => ({ value: month.byCategory[key], color: c.category[key] }));
   const active = year.months.filter((value) => value > 0);
   const average = active.length ? year.cents / active.length : 0;
-  const over = year.budget === null ? [] : year.months.map((value, index) => ({ value, index })).filter((item) => item.value > year.budget!);
+  const over = year.months.filter((value, index) => year.budgets[index] != null && value > year.budgets[index]!);
 
   const donut = <View style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space[4], flexDirection: 'row',
     alignItems: 'center', gap: space[4], borderBottomWidth: 1, borderColor: c.outlineVariant }}>
@@ -124,10 +124,10 @@ export function BudgetTab({ view, onView, month, year, onCategory, bottomInset }
     {average > 0 && <Text style={[type.caption, { color: c.onInverseSurfaceMuted, textAlign: 'center' }]}>
       У середньому {formatEurosShort(average)} на місяць
     </Text>}
-    <MonthBars months={year.months} budget={year.budget} current={year.current} onSelect={year.onMonth} />
+    <MonthBars months={year.months} budget={year.budget} budgets={year.budgets} current={year.current} onSelect={year.onMonth} />
     {year.budget !== null && <Text style={[type.caption, { color: c.onInverseSurfaceMuted }]}>
       Пунктир — орієнтир {formatEurosShort(year.budget)}.{' '}
-      {over.length ? `Понад нього: ${over.length} ${over.length === 1 ? 'місяць' : over.length < 5 ? 'місяці' : 'місяців'}.` : 'Жоден місяць не вийшов за нього.'}
+      {over.length ? `Понад свій орієнтир: ${over.length} ${over.length === 1 ? 'місяць' : over.length < 5 ? 'місяці' : 'місяців'}.` : 'Жоден місяць не вийшов за свій орієнтир.'}
     </Text>}
     <Text style={[type.micro, { color: c.onInverseSurfaceMuted, fontFamily: font.semibold }]}>Торкніться стовпця, щоб відкрити місяць.</Text>
   </HeroCard>;
