@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { validateReceipt, version } from '../supabase/functions/_shared/receipt-v2.ts';
 import { receiptCompletion } from '../supabase/functions/_shared/groq.ts';
@@ -8,31 +8,56 @@ const fixtures = JSON.parse(await readFile(new URL('expected.json', directory), 
 const key = process.env.GROQ_EVAL_API_KEY;
 const url = 'https://api.groq.com/openai/v1/chat/completions';
 if (!key) throw new Error('Вкажіть GROQ_EVAL_API_KEY для тестової організації Groq.');
-const metrics = Object.fromEntries(
-  ['documentType', 'totals', 'lineAmounts', 'categories', 'subcategories', 'quantities', 'lineCount', 'flags'].map((metric) => [
-    metric,
-    [0, 0],
-  ]),
-);
+// EVAL_STATE=path keeps each fixture's scores, so a run stopped by the Groq quota resumes where it stopped.
+const statePath = process.env.EVAL_STATE;
+const state = statePath ? JSON.parse(await readFile(statePath, 'utf8').catch(() => '{}')) : {};
+if (state.version && state.version !== version) throw new Error('EVAL_STATE belongs to ' + state.version);
+state.version = version;
+state.results ??= {};
+let scores;
 function score(metric, pass) {
-  metrics[metric][1]++;
-  if (pass) metrics[metric][0]++;
+  scores.push([metric, pass]);
 }
+function report(partial) {
+  const metrics = Object.fromEntries(
+    ['documentType', 'totals', 'lineAmounts', 'categories', 'subcategories', 'quantities', 'lineCount', 'flags'].map((metric) => [
+      metric,
+      [0, 0],
+    ]),
+  );
+  for (const result of Object.values(state.results)) {
+    for (const [metric, pass] of result) {
+      metrics[metric][1]++;
+      if (pass) metrics[metric][0]++;
+    }
+  }
+  const done = Object.keys(state.results).length;
+  console.log(JSON.stringify({ version, model: receiptCompletion('', '').model, fixtures: fixtures.length, done, partial, metrics }, null, 2));
+}
+let first = true;
 function sameNumber(actual, expected) {
   return actual === null || expected === null ? actual === expected : Number(actual) === Number(expected);
 }
-for (const [index, fixture] of fixtures.entries()) {
+for (const fixture of fixtures) {
+  if (state.results[fixture.name]) continue;
+  scores = [];
   const blob = await readFile(new URL(fixture.name + '.png', directory));
   const options = {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify(receiptCompletion('image/png', blob.toString('base64'))),
   };
-  if (index) await wait(30_000);
+  if (!first) await wait(30_000);
+  first = false;
   let result = await fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
   if (result.status === 429) {
     const seconds = Number(result.headers.get('retry-after') ?? 60);
-    if (!Number.isFinite(seconds) || seconds > 90) throw new Error('Квоту Groq вичерпано.');
+    if (!Number.isFinite(seconds) || seconds > 90) {
+      const body = await result.json().catch(() => ({}));
+      console.log('Квоту Groq вичерпано, повтор через', seconds, 'с:', body.error?.message ?? '');
+      report(true);
+      process.exit(2);
+    }
     await wait(Math.max(seconds, 30) * 1000);
     result = await fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
   }
@@ -61,7 +86,7 @@ for (const [index, fixture] of fixtures.entries()) {
     score('quantities', Boolean(found && sameNumber(found.quantity, item.quantity) && found.unit === item.unit));
   }
   console.log(fixture.name, actual ? 'ok' : 'invalid model response');
+  state.results[fixture.name] = scores;
+  if (statePath) await writeFile(statePath, JSON.stringify(state));
 }
-console.log(
-  JSON.stringify({ version, model: receiptCompletion('', '').model, fixtures: fixtures.length, metrics }, null, 2),
-);
+report(false);
