@@ -17,8 +17,7 @@ import type { EditorData, EditorResult } from './PurchaseEditor';
 import { dateAt, fractionDigits, formatMoney, moneyText, parseMinor, paymentCandidates } from './purchase';
 import type { PurchaseDraft } from './purchase';
 import { isoCode } from './exchange';
-import { Action, ErrorText, Sheet, styles as sharedStyles, usePalette } from './ui';
-import { useThemed, usePalette as useThemePalette } from './ui';
+import { Action, ErrorText, ListItem, Sheet, space, useShared } from './ui';
 
 export type ImportMode = 'photo' | 'mono' | 'manual';
 function Credential({
@@ -32,9 +31,7 @@ function Credential({
   onChange: (v: string) => void;
   busy: boolean;
 }) {
-  const styles = useThemed(sharedStyles);
-  const color = useThemePalette();
-
+  const styles = useShared();
   const [message, setMessage] = useState('');
   const keyName = monoTokenKey(account);
   const edited = useRef(false);
@@ -65,7 +62,7 @@ function Credential({
     }
   }
   return (
-    <View style={{ gap: 5 }}>
+    <View style={{ gap: space[2] }}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         secureTextEntry
@@ -83,24 +80,24 @@ function Credential({
       />
       <Action
         text="Отримати токен у monobank"
-        variant="light"
+        variant="secondary"
         disabled={busy}
         onPress={() => {
           void Linking.openURL('https://api.monobank.ua/').catch(() => setMessage('Не вдалося відкрити браузер.'));
         }}
       />
       {!!value && (
-        <View style={{ flexDirection: 'row', gap: 6 }}>
+        <View style={{ flexDirection: 'row', gap: space[2] }}>
           <Action
             text="Запам’ятати"
-            variant="light"
+            variant="secondary"
             disabled={busy}
             onPress={() => void remember(false)}
             style={{ flex: 1 }}
           />
           <Action
             text="Забути ключ"
-            variant="light"
+            variant="secondary"
             disabled={busy}
             onPress={() => void remember(true)}
             style={{ flex: 1 }}
@@ -149,7 +146,7 @@ export function ImportSheet({
   finishDraft: (draft: PurchaseDraft, op: Operation) => Promise<void>;
   discardDraft: (draft: PurchaseDraft) => Promise<void>;
 }) {
-  const color = usePalette();
+  const shared = useShared();
   const today = todayIn(family.timeZone);
   const [mode, setMode] = useState(initialMode);
   const [token, setToken] = useState('');
@@ -436,13 +433,14 @@ export function ImportSheet({
             !targetBank &&
             !bankForm?.payment &&
             (candidates.length > 0 || expenses.some((row) => row.purchase?.monoKey && !row.purchase?.photoKey)) && (
-              <View style={{ gap: 8 }}>
-                <Text style={{ color: color.muted }}>Можливі збіги у виписці</Text>
+              <View style={{ gap: space[2] }}>
+                <Text style={shared.body}>Можливі збіги у виписці</Text>
                 {suggested.slice(0, 30).map((row) => (
-                  <Action
+                  <ListItem
                     key={row.id}
-                    variant="light"
-                    text={(row.purchase?.merchant || 'Платіж') + ' · ' + displayDate(row.spentOn, false)}
+                    title={row.purchase?.merchant || 'Платіж'}
+                    meta={displayDate(row.spentOn, false)}
+                    value={row.purchase ? formatMoney(row.purchase.originalMinor, row.purchase.currency) : undefined}
                     onPress={() => {
                       if (!receiptData) return;
                       setExistingBank(row);
@@ -453,7 +451,7 @@ export function ImportSheet({
                   />
                 ))}
                 <Action
-                  variant="light"
+                  variant="secondary"
                   text={allPayments ? 'Лише рекомендовані платежі' : 'Обрати інший платіж'}
                   onPress={() => setAllPayments(!allPayments)}
                 />
@@ -461,7 +459,7 @@ export function ImportSheet({
             )}
           {review && bankForm && receiptData && !targetBank && initialMode !== 'mono' && !entries && (
             <Action
-              variant="light"
+              variant="secondary"
               text="Зберегти як окрему покупку"
               onPress={() => {
                 setExistingBank(undefined);
@@ -475,7 +473,7 @@ export function ImportSheet({
             <Action text="Додати фото чека" icon="camera-outline" onPress={() => setMode('photo')} />
           )}
           {mode === 'mono' && bankForm && !existingBank && (
-            <View style={{ gap: 7 }}>
+            <View style={{ gap: space[2] }}>
               {expenses
                 .filter(
                   (row) =>
@@ -486,10 +484,10 @@ export function ImportSheet({
                     Math.abs(Date.parse(row.spentOn) - Date.parse(bankForm.date)) <= 3 * 86_400_000,
                 )
                 .map((row) => (
-                  <Action
+                  <ListItem
                     key={row.id}
-                    text={'Приєднати чек · ' + (row.purchase?.merchant || displayDate(row.spentOn, false))}
-                    variant="light"
+                    title={'Приєднати чек: ' + (row.purchase?.merchant || 'без назви')}
+                    meta={displayDate(row.spentOn, false)}
                     onPress={() => {
                       const form = editorFromExpense(row);
                       setExistingBank(row);
@@ -530,8 +528,8 @@ export function ImportSheet({
         <>
           <QuotaStatus scanner={scanner} />
           {bankForm && (
-            <Text style={{ color: color.muted }}>
-              Платіж · {bankForm.merchant} · {bankForm.total} {bankForm.currency}
+            <Text style={shared.body}>
+              Платіж: {bankForm.merchant}, {bankForm.total} {bankForm.currency}
             </Text>
           )}
           <Action
@@ -543,7 +541,7 @@ export function ImportSheet({
           <Action
             text="Вибрати з галереї"
             icon="images-outline"
-            variant="light"
+            variant="secondary"
             disabled={busy}
             onPress={() => void run(() => pick(false))}
           />
@@ -555,46 +553,41 @@ export function ImportSheet({
                 accessibilityLabel="Вибраний чек"
                 style={{ height: 210, width: '100%' }}
               />
-              <Text style={{ color: color.muted }}>Фото буде надіслано в Groq для розпізнавання.</Text>
+              <Text style={shared.body}>Фото буде надіслано в Groq для розпізнавання.</Text>
               <Action text="Розпізнати фото" disabled={!online} busy={busy} onPress={() => void run(analyze)} />
             </>
           )}
-          {!bankForm && <Action text="Записати вручну" variant="light" onPress={() => setMode('manual')} />}
+          {!bankForm && <Action text="Записати вручну" variant="secondary" onPress={() => setMode('manual')} />}
           {bankForm && !targetBank && (
-            <Action text="Назад до платежу" variant="light" onPress={() => setMode('mono')} />
+            <Action text="Назад до платежу" variant="secondary" onPress={() => setMode('mono')} />
           )}
         </>
       ) : mode === 'mono' ? (
         entries && bankAccount ? (
           <>
-            <Text style={{ color: color.muted }}>Проведені списання за 30 днів</Text>
-            {!entries.length && <Text style={{ color: color.muted }}>Списань за цей період немає.</Text>}
+            <Text style={shared.body}>Проведені списання за 30 днів</Text>
+            {!entries.length && <Text style={shared.body}>Списань за цей період немає.</Text>}
             {entries.slice(0, count).map((entry) => (
-              <Action
+              <ListItem
                 key={entry.id}
-                variant="light"
                 disabled={busy}
-                text={
-                  displayDate(dateAt(entry.time, family.timeZone), false) +
-                  ' · ' +
-                  entry.description +
-                  ' · ' +
-                  formatMoney(-entry.amount, isoCode(bankAccount.currencyCode) ?? 'UAH')
-                }
+                title={entry.description}
+                meta={displayDate(dateAt(entry.time, family.timeZone), false)}
+                value={formatMoney(-entry.amount, isoCode(bankAccount.currencyCode) ?? 'UAH')}
                 onPress={() => void run(() => selectPayment(entry, bankAccount))}
               />
             ))}
             {count < entries.length && (
-              <Action text="Показати ще" variant="light" onPress={() => setCount(count + 20)} />
+              <Action text="Показати ще" variant="secondary" onPress={() => setCount(count + 20)} />
             )}
             {count >= entries.length && older && (
               <>
-                <Text style={{ color: color.muted }}>
+                <Text style={shared.body}>
                   monobank передає до 500 операцій за раз. Старіші можна завантажити не частіше ніж раз на хвилину.
                 </Text>
                 <Action
                   text="Завантажити старіші"
-                  variant="light"
+                  variant="secondary"
                   disabled={busy || !online}
                   onPress={() =>
                     void run(async () => {
@@ -607,21 +600,19 @@ export function ImportSheet({
                 />
               </>
             )}
-            <Action text="Інший рахунок" variant="light" onPress={() => setEntries(undefined)} />
+            <Action text="Інший рахунок" variant="secondary" onPress={() => setEntries(undefined)} />
           </>
         ) : accounts ? (
           <>
-            <Text style={{ color: color.muted }}>
+            <Text style={shared.body}>
               {accounts.length ? 'Оберіть рахунок' : 'Доступних рахунків немає.'}
             </Text>
             {accounts.map((item) => (
-              <Action
+              <ListItem
                 key={item.id}
-                variant="light"
                 disabled={busy}
-                text={[item.type, isoCode(item.currencyCode), item.maskedPan?.[0]?.slice(-4)]
-                  .filter(Boolean)
-                  .join(' · ')}
+                title={[item.type, isoCode(item.currencyCode)].filter(Boolean).join(', ')}
+                meta={item.maskedPan?.[0] ? 'Картка ' + item.maskedPan[0].slice(-4) : undefined}
                 onPress={() =>
                   void run(async () => {
                     const page = await monoEntries(token.trim(), item.id);
@@ -633,11 +624,11 @@ export function ImportSheet({
                 }
               />
             ))}
-            <Action text="Змінити токен" variant="light" disabled={busy} onPress={() => setAccounts(undefined)} />
+            <Action text="Змінити токен" variant="secondary" disabled={busy} onPress={() => setAccounts(undefined)} />
           </>
         ) : (
           <>
-            <Text style={{ color: color.muted }}>Телефон завантажує виписку безпосередньо з monobank.</Text>
+            <Text style={shared.body}>Телефон завантажує виписку безпосередньо з monobank.</Text>
             <Credential account={account} value={token} onChange={setToken} busy={busy} />
             <Action
               text="Завантажити рахунки"
@@ -653,10 +644,10 @@ export function ImportSheet({
           <Action
             text="Фото або скриншот чека"
             icon="camera-outline"
-            variant="light"
+            variant="secondary"
             onPress={() => setMode('photo')}
           />
-          <Action text="Виписка monobank" icon="card-outline" variant="light" onPress={() => setMode('mono')} />
+          <Action text="Виписка monobank" icon="card-outline" variant="secondary" onPress={() => setMode('mono')} />
         </>
       )}
       {problem ? <ErrorText text={problem} /> : null}

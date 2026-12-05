@@ -9,8 +9,7 @@ import { Journal } from './Journal';
 import { LocalStore } from './localStore';
 import { parseQuickExpense } from './quickExpense';
 import type { QuickExpense } from './quickExpense';
-import { Action, color, ErrorText, Icon, Loading, Sheet, styles as sharedStyles, Wordmark } from './ui';
-import { useThemed, usePalette as useThemePalette } from './ui';
+import { Action, ErrorText, Icon, Loading, makeStyles, radius, Sheet, space, type, useShared, usePalette, Wordmark } from './ui';
 import { useConnection } from './useJournal';
 
 // Apple sign-in needs an Apple Developer Program membership; add it back here once the iOS build ships.
@@ -27,15 +26,14 @@ function openStore() {
 }
 
 function Intro({ title, children }: { title: string; children: React.ReactNode }) {
-  const shared = useThemed(sharedStyles);
-  const styles = useThemed(localStyles);
-  const color = useThemePalette();
+  const shared = useShared();
+  const styles = useLocalStyles();
 
   return <SafeAreaView style={shared.page}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.intro}>
       <Wordmark />
       <View style={styles.introTitleBox}>
-        <Text style={[styles.introTitle,{color:color.primaryInk}]} accessibilityRole="header">{title}</Text>
+        <Text style={styles.introTitle} accessibilityRole="header">{title}</Text>
       </View>
       {children}
     </ScrollView>
@@ -43,7 +41,7 @@ function Intro({ title, children }: { title: string; children: React.ReactNode }
 }
 
 function SignIn({ resume = false, callbackError = '' }: { resume?: boolean; callbackError?: string }) {
-  const shared = useThemed(sharedStyles);
+  const shared = useShared();
 
   const [busy, setBusy] = useState<typeof providers[number]['id']>();
   const [error, setError] = useState('');
@@ -63,7 +61,7 @@ function SignIn({ resume = false, callbackError = '' }: { resume?: boolean; call
   return <>
     <Text style={shared.body}>{resume ? 'Увійдіть знову, щоб надіслати зміни родині.' : 'Увійдіть, щоб створити сімейний журнал або приєднатися за запрошенням.'}</Text>
     {providers.map((provider) => <Action
-      key={provider.id} text={provider.label} icon={provider.icon} variant="light"
+      key={provider.id} text={provider.label} icon={provider.icon} variant="secondary"
       busy={busy === provider.id} disabled={Boolean(busy) || !auth.configured} onPress={() => void signIn(provider.id)}
     />)}
     {!auth.configured && <ErrorText text="Підключення до Supabase ще не налаштовано. Додайте URL проєкту й публічний ключ у .env." />}
@@ -74,9 +72,9 @@ function SignIn({ resume = false, callbackError = '' }: { resume?: boolean; call
 function FamilySetup({ onEnter, online, onSignOut }: {
   onEnter: (family: Family, created: boolean) => Promise<void>; online: boolean; onSignOut: () => Promise<void>;
 }) {
-  const shared = useThemed(sharedStyles);
-  const styles = useThemed(localStyles);
-  const color = useThemePalette();
+  const shared = useShared();
+  const styles = useLocalStyles();
+  const color = usePalette();
 
   const [invite, setInvite] = useState('');
   const [busy, setBusy] = useState<'create' | 'join'>();
@@ -112,12 +110,12 @@ function FamilySetup({ onEnter, online, onSignOut }: {
       <Text style={shared.label}>Код запрошення</Text>
       <TextInput
         accessibilityLabel="Код запрошення" value={invite} onChangeText={setInvite} autoCapitalize="characters"
-        maxLength={24} autoCorrect={false} placeholder="XXXX-XXXX-XXXX" placeholderTextColor={color.muted} style={shared.input}
+        maxLength={24} autoCorrect={false} placeholder="XXXX-XXXX-XXXX" placeholderTextColor={color.onSurfaceMuted} style={shared.input}
       />
-      <Action text="Приєднатися" variant="light" busy={busy === 'join'} disabled={!online || Boolean(busy)} onPress={() => void enter('join')} />
+      <Action text="Приєднатися" variant="secondary" busy={busy === 'join'} disabled={!online || Boolean(busy)} onPress={() => void enter('join')} />
     </View>
     {!online && <Text style={shared.body}>Для підключення до журналу потрібен інтернет.</Text>}
-    <Action text="Вийти з облікового запису" variant="light" disabled={Boolean(busy)}
+    <Action text="Вийти з облікового запису" variant="secondary" disabled={Boolean(busy)}
       onPress={() => void onSignOut().catch(() => setError('Не вдалося вийти з облікового запису.'))} />
     {error ? <ErrorText text={error} /> : null}
   </Intro>;
@@ -127,9 +125,9 @@ function FamilySheet({ online, authenticated, onClose, onSignOut, onJoin }: {
   online: boolean; authenticated: boolean; onClose: () => void; onSignOut: () => Promise<void>;
   onJoin: (code: string) => Promise<void>;
 }) {
-  const shared = useThemed(sharedStyles);
-  const styles = useThemed(localStyles);
-  const color = useThemePalette();
+  const shared = useShared();
+  const styles = useLocalStyles();
+  const color = usePalette();
 
   const [invitation, setInvitation] = useState<{ code: string; expiresAt: string }>();
   const [busy, setBusy] = useState(false);
@@ -214,11 +212,11 @@ function FamilySheet({ online, authenticated, onClose, onSignOut, onJoin }: {
       {invitation && valid ? <>
         <Text selectable style={styles.code}>{invitation.code}</Text>
         <Text style={shared.body}>Код дійсний до {expires.toLocaleString('uk-UA', { dateStyle: 'medium', timeStyle: 'short' })}.</Text>
-        <Action text={copied ? 'Код скопійовано' : 'Скопіювати код'} icon="copy-outline" variant="light" onPress={() => void copyInvitation(invitation.code)} />
-        <Action text="Поділитися" icon="share-outline" variant="light" onPress={() => void shareInvitation(invitation.code)} />
+        <Action text={copied ? 'Код скопійовано' : 'Скопіювати код'} icon="copy-outline" variant="secondary" onPress={() => void copyInvitation(invitation.code)} />
+        <Action text="Поділитися" icon="share-outline" variant="secondary" onPress={() => void shareInvitation(invitation.code)} />
       </> : null}
       {!online && <Text style={shared.body}>Щоб отримати код, потрібен інтернет.</Text>}
-      <Action text={invitation && valid ? 'Отримати новий код' : 'Отримати код'} variant="light"
+      <Action text={invitation && valid ? 'Отримати новий код' : 'Отримати код'} variant="secondary"
         busy={busy} disabled={!online || !authenticated}
         onPress={() => {
           if (!invitation || !valid) {
@@ -238,9 +236,9 @@ function FamilySheet({ online, authenticated, onClose, onSignOut, onJoin }: {
       <Text style={shared.body}>Якщо журнал створено помилково, введіть код запрошення родини. Перейти можна, доки в журналі немає записів та інших учасників.</Text>
       <TextInput
         accessibilityLabel="Код запрошення" value={joinCode} onChangeText={setJoinCode} autoCapitalize="characters"
-        maxLength={24} autoCorrect={false} placeholder="XXXX-XXXX-XXXX" placeholderTextColor={color.muted} style={shared.input}
+        maxLength={24} autoCorrect={false} placeholder="XXXX-XXXX-XXXX" placeholderTextColor={color.onSurfaceMuted} style={shared.input}
       />
-      <Action text="Приєднатися" variant="light" busy={joining} disabled={!online || !authenticated || joining}
+      <Action text="Приєднатися" variant="secondary" busy={joining} disabled={!online || !authenticated || joining}
         onPress={() => void join()} />
       {joinError ? <ErrorText text={joinError} /> : null}
     </View>
@@ -252,7 +250,7 @@ function Workspace({ store, account, authenticated, onSignOut, quickExpense, con
   store: LocalStore; account: string; authenticated: boolean; onSignOut: () => Promise<void>;
   quickExpense: QuickExpense | null; consumeQuickExpense: (request: QuickExpense) => void;
 }) {
-  const shared = useThemed(sharedStyles);
+  const shared = useShared();
 
   const { online, foreground } = useConnection();
   const [family, setFamily] = useState<Family | null | undefined>();
@@ -326,7 +324,7 @@ function Workspace({ store, account, authenticated, onSignOut, quickExpense, con
     {!online && <Text style={shared.body}>Підключіться до інтернету, щоб відкрити сімейний журнал на цьому телефоні.</Text>}
     {!authenticated && online && <SignIn resume />}
     {error && online && <Action text="Спробувати ще раз" onPress={() => setRetry(retry + 1)} />}
-    <Action text="Вийти з облікового запису" variant="light" onPress={() => void onSignOut().catch(() => setError('Не вдалося вийти з облікового запису.'))} />
+    <Action text="Вийти з облікового запису" variant="secondary" onPress={() => void onSignOut().catch(() => setError('Не вдалося вийти з облікового запису.'))} />
   </Intro>;
   if (family === undefined) return <Loading />;
   return <FamilySetup onEnter={enterFamily} online={online} onSignOut={onSignOut} />;
@@ -443,11 +441,14 @@ export default function App() {
   return <SafeAreaProvider><StatusBar barStyle={dark ? "light-content" : "dark-content"} /><Root /></SafeAreaProvider>;
 }
 
-const localStyles = StyleSheet.create({
-  intro: { width: '100%', maxWidth: 500, alignSelf: 'center', padding: 24, paddingTop: 20, gap: 14, flexGrow: 1 },
-  introTitleBox: { marginTop: 23, marginBottom: 3, paddingVertical: 20, paddingHorizontal: 19, borderRadius: 22, backgroundColor: color.green },
-  introTitle: { color: color.mint, fontSize: 30, fontWeight: '700', letterSpacing: -0.8 },
-  setupCard: { backgroundColor: color.paper, borderRadius: 20, padding: 15, gap: 12, borderWidth: 1, borderColor: color.line },
-  cardTitle: { color: color.ink, fontSize: 20, fontWeight: '700' },
-  code: { color: color.green, fontSize: 24, fontWeight: '700', letterSpacing: 1.5, textAlign: 'center', padding: 14, backgroundColor: color.mint, borderRadius: 14 },
-});
+const useLocalStyles = makeStyles((c) => StyleSheet.create({
+  intro: { width: '100%', maxWidth: 500, alignSelf: 'center', padding: space[6], paddingTop: space[5], gap: space[4], flexGrow: 1 },
+  introTitleBox: { marginTop: space[6], paddingVertical: space[5], paddingHorizontal: space[5], borderRadius: radius.lg, backgroundColor: c.primary },
+  introTitle: { ...type.display, color: c.onPrimary },
+  setupCard: { backgroundColor: c.surface, borderRadius: radius.lg, padding: space[4], gap: space[3] },
+  cardTitle: { ...type.title, color: c.onSurface },
+  code: {
+    ...type.headline, letterSpacing: 1.5, textAlign: 'center', color: c.onPrimaryContainer, padding: space[4],
+    backgroundColor: c.primaryContainer, borderRadius: radius.md, fontVariant: ['tabular-nums'],
+  },
+}));

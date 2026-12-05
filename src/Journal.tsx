@@ -27,7 +27,26 @@ import type { LocalStore } from './localStore';
 import type { QuickExpense } from './quickExpense';
 import { measureText, searchPurchases, formatMoney } from './purchase';
 import type { PurchaseDraft } from './purchase';
-import { Action, CategoryIcon, Icon, IconAction, Loading, Sheet, usePalette } from './ui';
+import {
+  Action,
+  CategoryIcon,
+  Chip,
+  FAB,
+  Icon,
+  IconAction,
+  ListItem,
+  Loading,
+  NavigationBar,
+  Panel,
+  ProgressBar,
+  Sheet,
+  Snackbar,
+  size,
+  space,
+  type,
+  usePalette,
+} from './ui';
+import type { IconName, NavItem } from './ui';
 import { useJournal } from './useJournal';
 import { QuotaStatus, useReceiptScan } from './receiptScan';
 import { Options } from './ImportFields';
@@ -42,47 +61,44 @@ const nativeIcons = {
   budget: 'chart.pie',
   family: 'person.2',
 };
-const icons = {
-  journal: 'list-outline',
-  search: 'search-outline',
-  budget: 'pie-chart-outline',
-  family: 'people-outline',
-} as const;
+const icons: Record<Tab, [IconName, IconName]> = {
+  journal: ['list-outline', 'list'],
+  search: ['search-outline', 'search'],
+  budget: ['pie-chart-outline', 'pie-chart'],
+  family: ['people-outline', 'people'],
+};
+const navItems: NavItem<Tab>[] = tabs.map((key) => ({
+  key,
+  label: tabLabels[key],
+  icon: icons[key][0],
+  selectedIcon: icons[key][1],
+}));
 
 function ScreenTitle({ title }: { title: string }) {
   const palette = usePalette();
   return (
-    <Text
-      accessibilityRole="header"
-      style={{ fontSize: 35, letterSpacing: -1.3, fontWeight: '700', color: palette.ink, marginBottom: 15 }}
-    >
+    <Text accessibilityRole="header" style={[type.display, { color: palette.onSurface, marginBottom: space[1] }]}>
       {title}
     </Text>
   );
 }
 function Note({ children }: { children: ReactNode }) {
   const palette = usePalette();
-  return <Text style={{ color: palette.muted, lineHeight: 21, flexShrink: 1 }}>{children}</Text>;
+  return <Text style={[type.body, { color: palette.onSurfaceMuted, flexShrink: 1 }]}>{children}</Text>;
 }
-function Panel({ children, accent = false }: { children: ReactNode; accent?: boolean }) {
+function SectionTitle({ children }: { children: ReactNode }) {
   const palette = usePalette();
   return (
-    <View style={{ backgroundColor: accent ? palette.mint : palette.paper, borderRadius: 24, padding: 17, gap: 9 }}>
+    <Text accessibilityRole="header" style={[type.title, { color: palette.onSurface }]}>
       {children}
-    </View>
+    </Text>
   );
 }
 function Price({ cents }: { cents: number }) {
   const palette = usePalette();
   return (
     <Text
-      style={{
-        color: palette.ink,
-        fontSize: 47,
-        fontWeight: '700',
-        letterSpacing: -2.3,
-        fontVariant: ['tabular-nums'],
-      }}
+      style={[type.amountHero, { color: palette.onSurface }]}
       adjustsFontSizeToFit
       minimumFontScale={0.55}
       numberOfLines={1}
@@ -100,6 +116,7 @@ function Navigation({
   detailTitle,
   detailTab,
   dismissDetail,
+  overlay,
 }: {
   tab: Tab;
   select: (tab: Tab) => void;
@@ -109,6 +126,7 @@ function Navigation({
   detailTitle: string;
   detailTab: Tab;
   dismissDetail: () => void;
+  overlay?: ReactNode;
 }) {
   const palette = usePalette();
   const [provenance, setProvenance] = useState(0);
@@ -125,7 +143,7 @@ function Navigation({
       <View style={{ flex: 1, backgroundColor: palette.background }}>
         <Tabs.Host
           navStateRequest={{ selectedScreenKey: tab, baseProvenance: provenance }}
-          ios={{ tabBarTintColor: palette.green, tabBarMinimizeBehavior: 'never' }}
+          ios={{ tabBarTintColor: palette.primary, tabBarMinimizeBehavior: 'never' }}
           onTabSelected={({ nativeEvent }) => {
             setProvenance(nativeEvent.provenance);
             select(nativeEvent.selectedScreenKey as Tab);
@@ -148,9 +166,9 @@ function Navigation({
                     title: tabLabels[name],
                     largeTitle: true,
                     backgroundColor: palette.background,
-                    color: palette.green,
-                    titleColor: palette.ink,
-                    largeTitleColor: palette.ink,
+                    color: palette.primary,
+                    titleColor: palette.onSurface,
+                    largeTitleColor: palette.onSurface,
                     hideShadow: true,
                     children:
                       name === 'search' ? (
@@ -178,8 +196,8 @@ function Navigation({
                     headerConfig={{
                       title: detailTitle,
                       backgroundColor: palette.background,
-                      color: palette.green,
-                      titleColor: palette.ink,
+                      color: palette.primary,
+                      titleColor: palette.onSurface,
                       hideShadow: true,
                       backTitle: tabLabels[name],
                     }}
@@ -200,37 +218,11 @@ function Navigation({
     );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }}>
-      <View style={{ flex: 1 }}>{content(tab)}</View>
-      <View
-        accessibilityRole="tablist"
-        style={{
-          flexDirection: 'row',
-          borderTopWidth: 1,
-          borderColor: palette.line,
-          backgroundColor: palette.paper,
-        }}
-      >
-        {tabs.map((name) => (
-          <Pressable
-            key={name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === name }}
-            onPress={() => select(name)}
-            style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', gap: 4 }}
-          >
-            <Icon name={icons[name]} size={23} tint={tab === name ? palette.green : palette.muted} />
-            <Text
-              style={{
-                color: tab === name ? palette.green : palette.muted,
-                fontWeight: tab === name ? '700' : '500',
-                fontSize: 12,
-              }}
-            >
-              {tabLabels[name]}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={{ flex: 1 }}>
+        {content(tab)}
+        {overlay}
       </View>
+      <NavigationBar items={navItems} value={tab} onSelect={select} />
     </SafeAreaView>
   );
 }
@@ -251,38 +243,52 @@ function JournalRow({ group, open }: { group: HistoryRow; open: () => void }) {
   const { main, linked } = group;
   const title = main.purchase?.merchant || main.note || categories[main.category];
   const count = main.purchase?.lines.length || (linked.length > 1 ? linked.length : 0);
+  const total = formatEuros(linked.reduce((sum, row) => sum + row.amountCents, 0));
+  const meta = count ? `Позицій: ${count}` : categories[main.category];
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={[title, total, meta, main.pending ? 'поки лише у вас' : ''].filter(Boolean).join(', ')}
       onPress={open}
+      android_ripple={{ color: palette.outlineVariant }}
       style={{
         flexDirection: 'row',
-        gap: 12,
+        gap: space[3],
         alignItems: 'center',
+        minHeight: 64,
         borderBottomWidth: 1,
-        borderColor: palette.line,
-        paddingVertical: 12,
+        borderColor: palette.outlineVariant,
+        paddingVertical: space[3],
       }}
     >
       <CategoryIcon category={main.purchase?.lines[0]?.category ?? main.category} />
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={{ color: palette.ink, fontSize: 16, fontWeight: '600' }}>{title}</Text>
-        <Note>
-          {count ? `Позицій · ${count}` : categories[main.category]}
-          {main.pending ? ' · Поки лише у вас' : ''}
-        </Note>
+      <View style={{ flex: 1, gap: space[1] }}>
+        <Text style={[type.bodyStrong, { color: palette.onSurface }]} numberOfLines={1}>
+          {title}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], flexWrap: 'wrap' }}>
+          <Text style={[type.caption, { color: palette.onSurfaceMuted }]}>{meta}</Text>
+          {main.pending && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space[1],
+                paddingHorizontal: space[2],
+                paddingVertical: 1,
+                borderRadius: 8,
+                backgroundColor: palette.warningContainer,
+              }}
+            >
+              <Icon name="cloud-offline-outline" size={16} tint={palette.onWarningContainer} />
+              <Text style={[type.caption, { fontWeight: '600', color: palette.onWarningContainer }]}>
+                Поки лише у вас
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
-      <Text
-        style={{
-          color: palette.ink,
-          fontWeight: '700',
-          fontVariant: ['tabular-nums'],
-          textAlign: 'right',
-          maxWidth: '40%',
-        }}
-      >
-        {formatEuros(linked.reduce((sum, row) => sum + row.amountCents, 0))}
-      </Text>
+      <Text style={[type.amountRow, { color: palette.onSurface, textAlign: 'right', maxWidth: '40%' }]}>{total}</Text>
     </Pressable>
   );
 }
@@ -322,7 +328,8 @@ export function Journal({
   const [offset, setOffset] = useState(0);
   const [category, setCategory] = useState<Category | null>(null);
   const [showCategories, setShowCategories] = useState(false);
-  const [recent, setRecent] = useState<{ id: string; at: number }>();
+  const [notice, setNotice] = useState<{ text: string; editId?: string; at: number }>();
+  const [fabExtended, setFabExtended] = useState(true);
 
   const [today, setToday] = useState(() => todayIn(family.timeZone));
   const [editor, setEditor] = useState<OpenEditor>();
@@ -337,12 +344,15 @@ export function Journal({
   const syncOnline = online && authenticated && foreground;
   const scanner = useReceiptScan(syncOnline, family.id);
   const journal = useJournal(store, account, family.id, syncOnline);
-  const recentPurchase = recent && journal.expenses.find((row) => row.id === recent.id);
+  const recentPurchase = notice?.editId ? journal.expenses.find((row) => row.id === notice.editId) : undefined;
   useEffect(() => {
-    if (!recent) return;
-    const timeout = setTimeout(() => setRecent(undefined), Math.max(0, recent.at + 8_000 - Date.now()));
+    if (!notice) return;
+    const timeout = setTimeout(
+      () => setNotice(undefined),
+      Math.max(0, notice.at + (notice.editId ? 8_000 : 4_000) - Date.now()),
+    );
     return () => clearTimeout(timeout);
-  }, [recent]);
+  }, [notice]);
   const range = dateRange(today, period, offset);
   const summary = summarizePeriod(journal.expenses, range);
   const month = focusMonth(today, period, offset);
@@ -415,14 +425,17 @@ export function Journal({
   async function save(op: Operation) {
     await journal.save(op);
     if (op.kind !== 'delete') toDate(op.spentOn);
-    if (op.kind === 'create') setRecent({ id: op.expenseId, at: Date.now() });
+    const at = Date.now();
+    if (op.kind === 'create') setNotice({ text: 'Покупку додано', editId: op.expenseId, at });
+    else if (op.kind === 'update') setNotice({ text: 'Зміни збережено', at });
+    else setNotice({ text: 'Покупку видалено', at });
   }
   const screenStyle = { flex: 1, backgroundColor: palette.background };
   const page = {
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 8 : 18,
-    paddingBottom: 24,
-    gap: 14,
+    paddingHorizontal: space[5],
+    paddingTop: Platform.OS === 'ios' ? space[2] : space[6],
+    paddingBottom: space[6],
+    gap: space[4],
     width: '100%' as const,
     maxWidth: 650,
     alignSelf: 'center' as const,
@@ -430,14 +443,16 @@ export function Journal({
   const title = (name: Tab) => Platform.OS !== 'ios' && <ScreenTitle title={tabLabels[name]} />;
   function dateControl() {
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }}>
         <IconAction
           name="chevron-back"
           label="Попередній період"
           disabled={previous === undefined}
           onPress={() => previous !== undefined && setOffset(previous)}
         />
-        <Note>{displayPeriod(range, period)}</Note>
+        <Text style={[type.bodyStrong, { color: palette.onSurface, flex: 1, textAlign: 'center' }]}>
+          {displayPeriod(range, period)}
+        </Text>
         <IconAction
           name="chevron-forward"
           label="Наступний період"
@@ -458,132 +473,142 @@ export function Journal({
     if (!journal.ready) return <Loading />;
     if (name === 'journal')
       return (
-        <FlatList
-          style={screenStyle}
-          data={filtered}
-          keyExtractor={(item) => item.main.id}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={page}
-          ListHeaderComponent={
-            <View style={{ gap: 14 }}>
-              {title('journal')}
-              <Options
-                label=""
-                choices={periods}
-                value={period}
-                select={(next) => {
-                  setPeriod(next);
-                  setOffset(0);
-                  setCategory(null);
-                }}
-              />
-              {dateControl()}
-              <Panel accent>
-                <Note>Витрачено за період</Note>
-                <Price cents={summary.cents} />
-                {!!journal.drafts.length && <Note>Очікує на курс або перевірку · {journal.drafts.length}</Note>}
-              </Panel>
-              <Action text="Додати покупку" icon="add" onPress={() => setEditor({})} />
-              {recentPurchase && (
-                <Action
-                  text="Змінити щойно додану покупку"
-                  variant="light"
-                  onPress={() => {
-                    setRecent(undefined);
-                    if (recentPurchase.purchase) setEditor({ editing: recentPurchase });
-                    else setLegacy(recentPurchase);
+        <View style={{ flex: 1 }}>
+          <FlatList
+            style={screenStyle}
+            data={filtered}
+            keyExtractor={(item) => item.main.id}
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={[page, Platform.OS !== 'ios' && { paddingBottom: space[8] + size.fab }]}
+            scrollEventThrottle={100}
+            onScroll={(event) => {
+              const extended = event.nativeEvent.contentOffset.y < 120;
+              if (extended !== fabExtended) setFabExtended(extended);
+            }}
+            ListHeaderComponent={
+              <View style={{ gap: space[4] }}>
+                {title('journal')}
+                <Options
+                  label=""
+                  choices={periods}
+                  value={period}
+                  select={(next) => {
+                    setPeriod(next);
+                    setOffset(0);
+                    setCategory(null);
                   }}
                 />
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showCategories }}
-                onPress={() => {
-                  setShowCategories(!showCategories);
-                  if (showCategories) setCategory(null);
-                }}
-                style={{
-                  minHeight: 44,
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <Text style={{ fontWeight: '700', color: palette.ink }}>За категоріями</Text>
-                <Icon size={18} name={showCategories ? 'chevron-up' : 'chevron-down'} />
-              </Pressable>
-              {showCategories && (
-                <Panel>
-                  {(Object.keys(categories) as Category[])
-                    .sort((a, b) => summary.byCategory[b] - summary.byCategory[a])
-                    .map((key) => (
-                      <Pressable
-                        key={key}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: category === key }}
-                        onPress={() => setCategory(key)}
-                        style={{ minHeight: 44, flexDirection: 'row', gap: 10, alignItems: 'center' }}
-                      >
-                        <CategoryIcon category={key} />
-                        <Text style={{ color: palette.ink, flex: 1 }}>{categories[key]}</Text>
-                        <Text style={{ color: palette.ink, fontWeight: '600' }}>
-                          {formatEuros(summary.byCategory[key])}
-                        </Text>
-                      </Pressable>
-                    ))}
+                {dateControl()}
+                <Panel tone="accent">
+                  <Note>Витрачено за період</Note>
+                  <Price cents={summary.cents} />
+                  {!!journal.drafts.length && <Note>Очікує на курс або перевірку: {journal.drafts.length}</Note>}
                 </Panel>
-              )}
-
-              {journal.conflict && (
-                <Panel>
-                  <Note>{journal.conflict}</Note>
-                  <Action text="Зрозуміло" variant="light" onPress={journal.clearConflict} />
-                </Panel>
-              )}
-              {category && (
-                <Action
-                  text={categories[category] + ' · Показати всі'}
-                  variant="light"
-                  onPress={() => setCategory(null)}
+                {Platform.OS === 'ios' && <Action text="Додати покупку" icon="add" onPress={() => setEditor({})} />}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showCategories }}
+                  onPress={() => {
+                    setShowCategories(!showCategories);
+                    if (showCategories) setCategory(null);
+                  }}
+                  style={{
+                    minHeight: size.targetMin,
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <SectionTitle>За категоріями</SectionTitle>
+                  <Icon size={size.iconSmall} name={showCategories ? 'chevron-up' : 'chevron-down'} />
+                </Pressable>
+                {showCategories && (
+                  <Panel>
+                    {(Object.keys(categories) as Category[])
+                      .sort((a, b) => summary.byCategory[b] - summary.byCategory[a])
+                      .map((key) => (
+                        <Pressable
+                          key={key}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: category === key }}
+                          onPress={() => setCategory(key)}
+                          style={{ minHeight: 56, flexDirection: 'row', gap: space[3], alignItems: 'center' }}
+                        >
+                          <CategoryIcon category={key} />
+                          <Text style={[type.bodyStrong, { color: palette.onSurface, flex: 1 }]}>{categories[key]}</Text>
+                          <Text style={[type.amountRow, { color: palette.onSurface }]}>
+                            {formatEuros(summary.byCategory[key])}
+                          </Text>
+                          {category === key && <Icon name="checkmark" size={size.iconSmall} tint={palette.primary} />}
+                        </Pressable>
+                      ))}
+                  </Panel>
+                )}
+  
+                {journal.conflict && (
+                  <Panel>
+                    <Note>{journal.conflict}</Note>
+                    <Action text="Зрозуміло" variant="secondary" onPress={journal.clearConflict} />
+                  </Panel>
+                )}
+                {category && (
+                  <View style={{ flexDirection: 'row' }}>
+                    <Chip
+                      role="button"
+                      selected
+                      label={categories[category]}
+                      trailing="close"
+                      accessibilityLabel={'Прибрати фільтр: ' + categories[category]}
+                      onPress={() => setCategory(null)}
+                    />
+                  </View>
+                )}
+                {journal.drafts.map((draft) => (
+                  <ListItem
+                    key={draft.id}
+                    tone="warning"
+                    leading={<Icon name="time-outline" tint={palette.onWarningContainer} />}
+                    title={draft.order.merchant || 'Покупка без назви'}
+                    meta={draft.problem ? 'Потрібна перевірка' : 'Очікує на курс'}
+                    value={formatMoney(draft.order.originalMinor, draft.order.currency)}
+                    onPress={() => setEditor({ mode: 'manual', draft })}
+                  />
+                ))}
+                {!online && <Note>Без мережі. Показано збережені покупки.</Note>}
+              </View>
+            }
+            renderItem={({ item, index }) => (
+              <View>
+                {(index === 0 || filtered[index - 1].main.spentOn !== item.main.spentOn) && (
+                  <Text style={[type.label, { color: palette.onSurfaceMuted, marginTop: space[4] }]}>
+                    {item.main.spentOn === today ? 'Сьогодні' : displayDate(item.main.spentOn, false)}
+                  </Text>
+                )}
+                <JournalRow
+                  group={item}
+                  open={() => {
+                    setDetailTab('journal');
+                    setDetail(item);
+                  }}
                 />
-              )}
-              {journal.drafts.map((draft) => (
-                <Action
-                  key={draft.id}
-                  variant="light"
-                  icon="time-outline"
-                  text={
-                    (draft.order.merchant || formatMoney(draft.order.originalMinor, draft.order.currency)) +
-                    (draft.problem ? ' · Потрібна перевірка' : ' · Очікує на курс')
-                  }
-                  onPress={() => setEditor({ mode: 'manual', draft })}
-                />
-              ))}
-              {!online && <Note>Без мережі · показано збережені покупки</Note>}
-            </View>
-          }
-          renderItem={({ item, index }) => (
-            <View>
-              {(index === 0 || filtered[index - 1].main.spentOn !== item.main.spentOn) && (
-                <Text style={{ color: palette.muted, fontWeight: '700', marginTop: 8 }}>
-                  {item.main.spentOn === today ? 'Сьогодні' : displayDate(item.main.spentOn, false)}
-                </Text>
-              )}
-              <JournalRow
-                group={item}
-                open={() => {
-                  setDetailTab('journal');
-                  setDetail(item);
-                }}
-              />
-            </View>
+              </View>
+            )}
+            ListEmptyComponent={
+              <Panel>
+                <Note>За цей період покупок немає.</Note>
+              </Panel>
+            }
+          />
+          {Platform.OS !== 'ios' && (
+            <FAB
+              label="Додати покупку"
+              icon="add"
+              extended={fabExtended}
+              onPress={() => setEditor({})}
+              style={{ bottom: space[4] }}
+            />
           )}
-          ListEmptyComponent={
-            <Panel>
-              <Note>За цей період покупок немає.</Note>
-            </Panel>
-          }
-        />
+        </View>
       );
     if (name === 'search')
       return (
@@ -595,7 +620,7 @@ export function Journal({
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={page}
           ListHeaderComponent={
-            <View style={{ gap: 10 }}>
+            <View style={{ gap: space[4] }}>
               {title('search')}
               {Platform.OS !== 'ios' && (
                 <TextInput
@@ -603,14 +628,19 @@ export function Journal({
                   onChangeText={setQuery}
                   accessibilityLabel="Пошук покупок"
                   placeholder="Товар, магазин або нотатка"
-                  placeholderTextColor={palette.muted}
-                  style={{
-                    padding: 14,
-                    minHeight: 48,
-                    borderRadius: 14,
-                    backgroundColor: palette.paper,
-                    color: palette.ink,
-                  }}
+                  placeholderTextColor={palette.onSurfaceMuted}
+                  style={[
+                    type.body,
+                    {
+                      paddingHorizontal: space[4],
+                      minHeight: size.control,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: palette.outline,
+                      backgroundColor: palette.surface,
+                      color: palette.onSurface,
+                    },
+                  ]}
                 />
               )}
               <Options
@@ -636,15 +666,15 @@ export function Journal({
                   setDetail({ main: item.row, linked: [item.row] });
                 }}
               />
-              <Note>
-                {displayDate(item.row.spentOn, false)}
-                {item.row.purchase?.merchant ? ' · ' + item.row.purchase.merchant : ''}
-              </Note>
+              <Note>{displayDate(item.row.spentOn, false)}</Note>
               {item.lines.map((line, i) => (
-                <Note key={i}>
-                  {line.name}
-                  {line.measure ? ' · ' + measureText(line.measure) : ''} · {formatEuros(line.euroCents)}
-                </Note>
+                <View key={i} style={{ flexDirection: 'row', gap: space[3], alignItems: 'baseline' }}>
+                  <Text style={[type.body, { flex: 1, color: palette.onSurface }]}>
+                    {line.name}
+                    {line.measure ? ', ' + measureText(line.measure) : ''}
+                  </Text>
+                  <Text style={[type.amountRow, { color: palette.onSurface }]}>{formatEuros(line.euroCents)}</Text>
+                </View>
               ))}
             </Panel>
           )}
@@ -661,7 +691,7 @@ export function Journal({
       return (
         <ScrollView style={screenStyle} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={page}>
           {title('budget')}
-          <Panel accent>
+          <Panel tone="accent">
             <Note>{displayPeriod(month, 'month')}</Note>
             <Note>
               {remaining === null
@@ -671,24 +701,29 @@ export function Journal({
                   : 'Залишилося до орієнтира'}
             </Note>
             <Price cents={remaining === null ? monthSummary.cents : Math.abs(remaining)} />
-            {budget !== null && (
+            {budget !== null && remaining !== null && (
               <>
-                <Note>
-                  {formatEuros(monthSummary.cents)} з {formatEuros(budget)}
-                </Note>
-                <View
-                  accessibilityRole="progressbar"
-                  accessibilityValue={{ min: 0, max: 100, now: Math.round(used * 100) }}
-                  style={{ height: 9, borderRadius: 9, backgroundColor: palette.paper }}
-                >
-                  <View
-                    style={{
-                      height: 9,
-                      width: `${used * 100}%`,
-                      borderRadius: 9,
-                      backgroundColor: remaining !== null && remaining < 0 ? palette.danger : palette.green,
-                    }}
-                  />
+                <ProgressBar
+                  value={used}
+                  over={remaining < 0}
+                  label={`Витрачено ${formatEuros(monthSummary.cents)} з ${formatEuros(budget)}`}
+                />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space[3], flexWrap: 'wrap' }}>
+                  {remaining < 0 ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[1] }}>
+                      <Icon name="alert-circle-outline" size={size.iconSmall} tint={palette.error} />
+                      <Text style={[type.label, { color: palette.error }]}>
+                        Понад орієнтир на {formatEuros(-remaining)}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={[type.label, { fontWeight: '400', color: palette.onSurface, fontVariant: ['tabular-nums'] }]}>
+                      {formatEuros(monthSummary.cents)} з {formatEuros(budget)}
+                    </Text>
+                  )}
+                  <Text style={[type.label, { fontWeight: '400', color: palette.onSurfaceMuted, fontVariant: ['tabular-nums'] }]}>
+                    {remaining < 0 ? `${formatEuros(monthSummary.cents)} з ${formatEuros(budget)}` : `${Math.round(used * 100)}%`}
+                  </Text>
                 </View>
               </>
             )}
@@ -696,11 +731,12 @@ export function Journal({
           {month.start === dateRange(today, 'month').start && (
             <Action
               text={budget === null ? 'Задати орієнтир' : 'Змінити орієнтир'}
-              variant="light"
+              variant="secondary"
               onPress={() => setBudgetForm(true)}
             />
           )}
-          <Panel>
+          <SectionTitle>За категоріями</SectionTitle>
+          <Panel style={{ gap: 0, paddingVertical: space[2] }}>
             {(Object.keys(categories) as Category[])
               .sort((a, b) => monthSummary.byCategory[b] - monthSummary.byCategory[a])
               .map((key) => (
@@ -713,47 +749,58 @@ export function Journal({
                     setCategory(key);
                     setTab('journal');
                   }}
-                  style={{ minHeight: 53, flexDirection: 'row', gap: 12, alignItems: 'center' }}
+                  style={{ minHeight: 56, flexDirection: 'row', gap: space[3], alignItems: 'center' }}
                 >
                   <CategoryIcon category={key} />
-                  <Text style={{ color: palette.ink, flex: 1, fontWeight: '600' }}>{categories[key]}</Text>
-                  <Text style={{ color: palette.ink, fontWeight: '700' }}>
+                  <Text style={[type.bodyStrong, { color: palette.onSurface, flex: 1 }]}>{categories[key]}</Text>
+                  <Text style={[type.amountRow, { color: palette.onSurface }]}>
                     {formatEuros(monthSummary.byCategory[key])}
                   </Text>
-                  <Icon name="chevron-forward" size={16} />
+                  <Icon name="chevron-forward" size={size.iconSmall} />
                 </Pressable>
               ))}
           </Panel>
         </ScrollView>
       );
     }
+    const synced = online && authenticated && !journal.syncError && !journal.pendingCount;
     return (
       <ScrollView style={screenStyle} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={page}>
         {title('family')}
-        <Panel>
-          <Text style={{ color: palette.ink, fontWeight: '700', fontSize: 18 }}>Спільний журнал</Text>
-          <Note>
-            {!online
-              ? 'Без мережі'
-              : !authenticated
-                ? 'Увійдіть для синхронізації'
-                : journal.syncError
-                  ? 'Синхронізація тимчасово недоступна'
-                  : journal.pendingCount
-                    ? `Змін очікує · ${journal.pendingCount}`
-                    : 'Дані синхронізовано'}
-          </Note>
-          <Action text="Учасники й запрошення" icon="people-outline" variant="light" onPress={openFamily} />
+        <Panel style={{ gap: space[3] }}>
+          <SectionTitle>Спільний журнал</SectionTitle>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+            <Icon
+              name={synced ? 'checkmark-circle-outline' : journal.syncError ? 'alert-circle-outline' : 'cloud-offline-outline'}
+              size={size.iconSmall}
+              tint={synced ? palette.primary : journal.syncError ? palette.error : palette.onSurfaceMuted}
+            />
+            <Note>
+              {!online
+                ? 'Без мережі'
+                : !authenticated
+                  ? 'Увійдіть для синхронізації'
+                  : journal.syncError
+                    ? 'Синхронізація тимчасово недоступна'
+                    : journal.pendingCount
+                      ? `Змін очікує: ${journal.pendingCount}`
+                      : 'Дані синхронізовано'}
+            </Note>
+          </View>
+          <Action text="Учасники й запрошення" icon="people-outline" variant="secondary" onPress={openFamily} />
         </Panel>
-        <Panel>
+        <Panel style={{ gap: space[3] }}>
+          <SectionTitle>monobank</SectionTitle>
+          <Note>Імпорт проведених списань прямо з виписки.</Note>
           <Action
             text="Підключення monobank"
             icon="card-outline"
-            variant="light"
+            variant="secondary"
             onPress={() => setEditor({ mode: 'mono' })}
           />
         </Panel>
-        <Panel>
+        <Panel style={{ gap: space[3] }}>
+          <SectionTitle>Сканування чеків</SectionTitle>
           <QuotaStatus scanner={scanner} details />
         </Panel>
       </ScrollView>
@@ -766,24 +813,43 @@ export function Journal({
       <Note>{displayDate(detail.main.spentOn)}</Note>
       {detail.main.purchase && detail.main.purchase.currency !== 'EUR' && (
         <Note>
-          {formatMoney(detail.main.purchase.originalMinor, detail.main.purchase.currency)} ·{' '}
+          Оригінал: {formatMoney(detail.main.purchase.originalMinor, detail.main.purchase.currency)}.{' '}
           {detail.main.purchase.rate?.source === 'historical'
-            ? 'за збереженою сумою'
-            : detail.main.purchase.rate?.source}
+            ? 'За збереженою сумою.'
+            : detail.main.purchase.rate?.source
+              ? 'Курс ' + detail.main.purchase.rate.source + '.'
+              : ''}
         </Note>
       )}
-      {detail.main.receiptRef && <Note>Квитанція monobank · {detail.main.receiptRef}</Note>}
-      {detail.main.purchase?.lines.map((line, i) => (
-        <Panel key={i}>
-          <Text style={{ color: palette.ink, fontWeight: '700' }}>
-            {line.name} · {formatEuros(line.euroCents)}
-          </Text>
-          <Note>
-            {categories[line.category]}
-            {line.measure ? ' · ' + measureText(line.measure) : ''}
-          </Note>
+      {detail.main.receiptRef && <Note>Квитанція monobank: {detail.main.receiptRef}</Note>}
+      {!!detail.main.purchase?.lines.length && (
+        <Panel style={{ gap: 0, paddingVertical: space[2] }}>
+          {detail.main.purchase.lines.map((line, i) => (
+            <View
+              key={i}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space[3],
+                minHeight: 64,
+                paddingVertical: space[3],
+                borderTopWidth: i ? 1 : 0,
+                borderColor: palette.outlineVariant,
+              }}
+            >
+              <CategoryIcon category={line.category} />
+              <View style={{ flex: 1, gap: space[1] }}>
+                <Text style={[type.bodyStrong, { color: palette.onSurface }]}>{line.name}</Text>
+                <Text style={[type.caption, { color: palette.onSurfaceMuted }]}>
+                  {categories[line.category]}
+                  {line.measure ? ', ' + measureText(line.measure) : ''}
+                </Text>
+              </View>
+              <Text style={[type.amountRow, { color: palette.onSurface }]}>{formatEuros(line.euroCents)}</Text>
+            </View>
+          ))}
         </Panel>
-      ))}
+      )}
       {detail.main.purchase?.monoKey && !detail.main.purchase.photoKey && (
         <Action
           text="Додати фото чека"
@@ -798,8 +864,8 @@ export function Journal({
         detail.linked.map((row) => (
           <Action
             key={row.id}
-            text={(row.note || categories[row.category]) + ' · ' + formatEuros(row.amountCents)}
-            variant="light"
+            text={(row.note || categories[row.category]) + ', ' + formatEuros(row.amountCents)}
+            variant="secondary"
             onPress={() => {
               setLegacy(row);
               setDetail(undefined);
@@ -809,7 +875,7 @@ export function Journal({
       ) : (
         <Action
           text="Редагувати"
-          variant="light"
+          variant="secondary"
           onPress={() => {
             if (detail.main.purchase) setEditor({ editing: detail.main });
             else setLegacy(detail.main);
@@ -819,9 +885,28 @@ export function Journal({
       )}
     </>
   );
+  const snackbar = notice && (
+    <Snackbar
+      message={notice.text}
+      bottom={Platform.OS === 'ios' ? 96 : tab === 'journal' ? space[4] + size.fab + space[4] : space[4]}
+      action={
+        recentPurchase
+          ? {
+              label: 'Змінити',
+              onPress: () => {
+                setNotice(undefined);
+                if (recentPurchase.purchase) setEditor({ editing: recentPurchase });
+                else setLegacy(recentPurchase);
+              },
+            }
+          : undefined
+      }
+    />
+  );
   return (
     <View style={screenStyle}>
       <Navigation
+        overlay={Platform.OS === 'ios' ? undefined : snackbar}
         tab={tab}
         select={setTab}
         content={content}
@@ -831,6 +916,7 @@ export function Journal({
         detailTab={detailTab}
         dismissDetail={() => setDetail(undefined)}
       />
+      {Platform.OS === 'ios' && snackbar}
       {editor && (
         <ImportSheet
           account={account}
