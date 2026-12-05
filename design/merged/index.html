@@ -45,7 +45,6 @@ button:focus-visible{outline:2px solid #B9503B;outline-offset:2px}
 
 /* the app */
 .M{font-family:Nunito,system-ui,sans-serif;--bg:#FBF4EA;--sf:#FFFFFF;--s2:#F5E9DA;--ink:#2B2320;--mu:#74655C;--ln:#E8D9C7;--ac:#B9503B;--on:#FFFFFF;--act:#B9503B;--acs:#F7DDD4;--sage:#E1EAD5;--but:#F9E6B8;--hero:#2E2420;--hi:#FBF4EA;--hm:#CDBBAB;--h2:#45372F;--hac:#F6C978;--hon:#2B1A08;--peach:#F08A6E;--sh:0 1px 0 #E8D9C7}
-.M.dk{--bg:#1E1915;--sf:#2A231E;--s2:#352C25;--ink:#F6EDE3;--mu:#BBAA9C;--ln:#40362D;--ac:#F08A6E;--on:#2B1208;--act:#F4A189;--acs:#4A2C24;--sage:#2F3628;--but:#3E3420;--hero:#362B24;--h2:#4D3F36;--sh:none}
 .scr{width:100%;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);position:relative}
 .scr *{min-width:0}
 .body{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
@@ -82,34 +81,32 @@ button:focus-visible{outline:2px solid #B9503B;outline-offset:2px}
 <body>
 <header class="top">
   <h1>Сімейні витрати: об’єднана концепція</h1>
-  <p>Головний екран і бюджет узяті з «Вечора», решта з «Затишку»: шторка додавання, паперовий чек, нижня панель із кнопкою «+» і теплі кольори. Перемикайте тему й розмір екрана, щоб побачити, як макет перебудовується.</p>
+  <p>Головний екран і бюджет узяті з «Вечора», решта з «Затишку»: шторка додавання, паперовий чек, нижня панель із кнопкою «+» і теплі кольори. Застосунок лише світлий. Перемикайте розмір екрана, щоб побачити, як макет перебудовується.</p>
 </header>
 <div class="bar"><div class="bar-in">
-  <span class="lbl">Тема</span>
-  <div class="seg" id="theme"><button data-v="light">Світла</button><button data-v="dark">Темна</button></div>
   <span class="lbl">Екран</span>
   <div class="seg" id="size"><button data-v="0">360</button><button data-v="1">390</button><button data-v="2">430</button><button data-v="3">600</button></div>
 </div></div>
 <section class="what">
   <div><b>Із «Вечора»</b><span>Темна «картка» із сумою за період, бульбашки категорій, стрічка по днях, річні стовпці й кільце залишку в бюджеті.</span></div>
   <div><b>Із «Затишку»</b><span>Палітра, шрифт Nunito, нижня панель із кнопкою «+» по центру, шторка «Як додамо покупку?», паперовий чек, мітки «хто купив».</span></div>
-  <div><b>Нове</b><span>Екран ручного введення з плитками категорій, необов’язковою підкатегорією продуктів і вибором, хто платив.</span></div>
+  <div><b>Нове</b><span>Екран ручного введення з плитками всіх 14 категорій, необов’язковою підкатегорією продуктів і вибором, хто платив. Кнопка «+» вписана в нижню панель.</span></div>
 </section>
 <main class="wall" id="wall"></main>
-<p class="foot">Дані на екранах умовні. 360×740 — компактний Android, 390×844 і 430×932 — звичайні й великі телефони, 600×960 — розкладний телефон у відкритому стані. Іконки «Тварини», «Подорожі» й «Краса» вже нарізані, але в макет не додані: спершу треба вирішити, чи потрібні такі категорії.</p>
+<p class="foot">Дані на екранах умовні. 360×740 — компактний Android, 390×844 і 430×932 — звичайні й великі телефони, 600×960 — розкладний телефон у відкритому стані.</p>
 
 <script>
 {
 const SIZES=[[360,740],[390,844],[430,932],[600,960]];
-const st={theme:'light',size:1};
-try{const s=JSON.parse(localStorage.getItem('fe-merged')||'{}');if(s.size!=null)st.size=s.size;if(s.theme)st.theme=s.theme}catch(e){}
+const st={size:1};
+try{const s=JSON.parse(localStorage.getItem('fe-merged')||'{}');if(s.size!=null)st.size=s.size}catch(e){}
 const nf=new Intl.NumberFormat('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2});
 const n0=new Intl.NumberFormat('uk-UA',{maximumFractionDigits:0});
 const eur=v=>nf.format(v)+' €', eur0=v=>n0.format(v)+' €', uah=v=>nf.format(v)+' ₴';
 const P={search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',back:'<path d="M15 5l-7 7 7 7"/>',fwd:'<path d="M9 5l7 7-7 7"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',pie:'<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.5 3.2-5.5 6-5.5s5.2 2 6 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 3.5 1.5 4 4"/>',check:'<path d="M5 12l5 5 9-10"/>',down:'<path d="M6 9l6 6 6-6"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',note:'<path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>'};
 const sv=(k,s=22)=>`<svg class="sv" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`;
 const ic=(n,s)=>`<img class="ico" src="icons/${n}.png" alt="" width="${s}" height="${s}">`;
-const CATS=[{n:'Продукти',v:486.20,ic:'groceries',c:'#E8913F'},{n:'Дім',v:212.00,ic:'home',c:'#D46A5A'},{n:'Рахунки',v:168.50,ic:'bills',c:'#5B74A8'},{n:'Кафе',v:96.40,ic:'cafe',c:'#A9774A'},{n:'Транспорт',v:88.30,ic:'transport',c:'#7FA7D6'},{n:'Здоров’я',v:64.90,ic:'health',c:'#E46B5E'},{n:'Діти',v:58.00,ic:'kids',c:'#B98457'},{n:'Одяг',v:44.10,ic:'clothes',c:'#6F95C2'},{n:'Дозвілля',v:30.00,ic:'leisure',c:'#E5B54A'},{n:'Подарунки',v:0,ic:'gifts',c:'#E8B04B'},{n:'Інше',v:0,ic:'other',c:'#C49A68'}];
+const CATS=[{n:'Продукти',v:486.20,ic:'groceries',c:'#E8913F'},{n:'Дім',v:171.00,ic:'home',c:'#D46A5A'},{n:'Рахунки',v:168.50,ic:'bills',c:'#5B74A8'},{n:'Кафе',v:96.40,ic:'cafe',c:'#A9774A'},{n:'Транспорт',v:88.30,ic:'transport',c:'#7FA7D6'},{n:'Здоров’я',v:64.90,ic:'health',c:'#E46B5E'},{n:'Діти',v:58.00,ic:'kids',c:'#B98457'},{n:'Одяг',v:44.10,ic:'clothes',c:'#6F95C2'},{n:'Дозвілля',v:30.00,ic:'leisure',c:'#E5B54A'},{n:'Тварини',v:22.40,ic:'pets',c:'#7FA061'},{n:'Краса',v:18.60,ic:'beauty',c:'#E9A3A8'},{n:'Подорожі',v:0,ic:'travel',c:'#5F86B8'},{n:'Подарунки',v:0,ic:'gifts',c:'#E8B04B'},{n:'Інше',v:0,ic:'other',c:'#C49A68'}];
 const SUBS=[{n:'М’ясо й риба',v:118.60,ic:'g-meat'},{n:'Овочі й фрукти',v:92.40,ic:'g-produce'},{n:'Молочне й яйця',v:74.30,ic:'g-dairy'},{n:'Бакалія',v:58.90,ic:'g-pantry'},{n:'Солодощі й снеки',v:42.10,ic:'g-sweets'},{n:'Напої',v:38.70,ic:'g-drinks'},{n:'Хліб і випічка',v:31.80,ic:'g-bakery'},{n:'Заморожене',v:17.20,ic:'g-frozen'},{n:'Інші продукти',v:12.20,ic:'g-other'}];
 const DAYS=[{d:'Сьогодні, субота',t:44.31,items:[{n:'Сільпо',c:'Продукти, 8 позицій',w:'Оля',v:18.51,ic:'groceries'},{n:'Кіно «Оскар»',c:'Дозвілля',w:'Андрій',v:14.00,ic:'leisure'},{n:'Bolt',c:'Транспорт',w:'Андрій',v:7.90,ic:'transport'},{n:'Кава навинос',c:'Кафе',w:'Оля',v:3.90,ic:'cafe'}]},
  {d:'Учора, п’ятниця',t:76.89,items:[{n:'Епіцентр',c:'Дім',w:'Оля',v:36.80,ic:'home'},{n:'АТБ',c:'Продукти',w:'Андрій',v:23.40,ic:'groceries'},{n:'Аптека Доброго дня',c:'Здоров’я',w:'Оля',v:12.49,ic:'health'},{n:'Нова пошта',c:'Інше',w:'Оля',v:4.20,ic:'other'}]}];
@@ -119,8 +116,8 @@ const MON=['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Се�
 const BUDGET=1600,SPENT=1248.40,LEFT=BUDGET-SPENT,YT=YEAR.reduce((a,b)=>a+b,0),maxY=Math.max(...YEAR,BUDGET);
 const whoBg=w=>w==='Оля'?'var(--acs)':'var(--sage)';
 const avatars=`<div style="display:flex"><span style="width:42px;height:42px;border-radius:50%;background:var(--acs);color:var(--act);display:grid;place-items:center;font-weight:900;border:3px solid var(--bg)">О</span><span style="width:42px;height:42px;border-radius:50%;background:var(--sage);color:var(--ink);display:grid;place-items:center;font-weight:900;border:3px solid var(--bg);margin-left:-12px">А</span></div>`;
-const nav=on=>`<nav style="position:absolute;left:0;right:0;bottom:0;background:var(--sf);border-radius:26px 26px 0 0;box-shadow:0 -1px 0 var(--ln),0 -8px 24px rgba(60,30,15,.06);padding:8px 8px 14px;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;text-align:center;font-size:12px;font-weight:800">
- ${[['list','Журнал'],['pie','Бюджет'],null,['search','Пошук'],['users','Родина']].map(x=>x?`<span style="display:grid;justify-items:center;gap:2px;color:${x[1]===on?'var(--act)':'var(--mu)'};padding-top:6px">${x[1]===on?`<span style="background:var(--acs);border-radius:999px;padding:2px 14px;display:grid">${sv(x[0])}</span>`:`<span style="padding:2px 14px;display:grid">${sv(x[0])}</span>`}${x[1]}</span>`:`<span style="display:grid;justify-items:center"><span style="width:62px;height:62px;border-radius:22px;background:var(--ac);color:var(--on);display:grid;place-items:center;margin-top:-30px;box-shadow:0 8px 20px rgba(185,80,59,.35)" aria-label="Додати покупку">${sv('plus',28)}</span></span>`).join('')}</nav>`;
+const nav=on=>`<nav style="position:absolute;left:0;right:0;bottom:0;background:var(--sf);border-radius:26px 26px 0 0;box-shadow:0 -1px 0 var(--ln),0 -8px 24px rgba(60,30,15,.06);padding:10px 8px 14px;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;text-align:center;font-size:12px;font-weight:800">
+ ${[['list','Журнал'],['pie','Бюджет'],null,['search','Пошук'],['users','Родина']].map(x=>x?`<span style="display:grid;justify-items:center;gap:2px;color:${x[1]===on?'var(--act)':'var(--mu)'}">${x[1]===on?`<span style="background:var(--acs);border-radius:999px;padding:2px 14px;display:grid">${sv(x[0])}</span>`:`<span style="padding:2px 14px;display:grid">${sv(x[0])}</span>`}${x[1]}</span>`:`<span style="display:grid;place-items:center"><span style="width:58px;height:46px;border-radius:16px;background:var(--ac);color:var(--on);display:grid;place-items:center;box-shadow:0 4px 12px rgba(185,80,59,.28)" aria-label="Додати покупку">${sv('plus',26)}</span></span>`).join('')}</nav>`;
 const hero=()=>`<div class="hero">
  <div class="pseg"><span>День</span><span>Тиждень</span><span class="on">Місяць</span><span>Рік</span></div>
  <div class="row" style="justify-content:space-between;color:var(--hm)">${sv('back',18)}<b style="font-size:15px">Грудень 2026</b><span style="opacity:.35">${sv('fwd',18)}</span></div>
@@ -205,13 +202,11 @@ const $=s=>document.querySelector(s);const wall=$('#wall');
 function fit(){const [w,h]=SIZES[st.size];const s=Math.min(1,Math.min(wall.clientWidth-24,window.innerWidth-40)/w);
  document.querySelectorAll('.slot').forEach(sl=>{sl.style.width=w*s+'px';sl.style.height=h*s+'px';const d=sl.firstElementChild;d.style.width=w+'px';d.style.height=h+'px';d.style.transform=`scale(${s})`})}
 function render(){
- $('#theme').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.theme));
  $('#size').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===st.size));
- wall.innerHTML=SCREENS.map(([k,t])=>`<figure class="shot"><h3>${t}</h3><div class="slot"><div class="dev"><div class="scr M${st.theme==='dark'?' dk':''}">${S[k]()}</div></div></div></figure>`).join('');
+ wall.innerHTML=SCREENS.map(([k,t])=>`<figure class="shot"><h3>${t}</h3><div class="slot"><div class="dev"><div class="scr M">${S[k]()}</div></div></div></figure>`).join('');
  fit();
 }
 function save(){try{localStorage.setItem('fe-merged',JSON.stringify(st))}catch(e){}}
-$('#theme').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.theme=b.dataset.v;save();render()});
 $('#size').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.size=+b.dataset.v;save();render()});
 const ro=new ResizeObserver(fit);ro.observe(wall);
 render();
