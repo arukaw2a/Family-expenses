@@ -106,6 +106,13 @@ test('photo estimates respect both limits and choose the 75th-percentile usage',
   assert.equal(estimatePhotos(1000, 200000, []), 50);
   assert.equal(estimatePhotos(2, 200000, []), 2);
   assert.equal(estimatePhotos(15, 10000, [2050, 3000, 3500, 5000, 6900]), 2);
+  // The real ledger of 05.12: 188 673 tokens left, scans of about 1 950 tokens.
+  // Each scan moves the estimate a step; there is no jump from 48 to 92 after the fifth one.
+  const done = [1947, 1947, 1791, 1946, 1905];
+  const steps = done.map((_, i) => estimatePhotos(996, 188673, done.slice(0, i + 1)));
+  assert.equal(estimatePhotos(996, 188673, []), 47);
+  assert.deepEqual(steps, [57, 67, 77, 86, 96]);
+  assert.ok(steps.every((value, i) => value - (i ? steps[i - 1] : 47) <= 10));
   assert.equal(estimatePhotos(0, 200000, []), 0);
 });
 test('monobank adapter returns completed debits and sends the token only to monobank', async (t) => {

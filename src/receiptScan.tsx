@@ -114,8 +114,9 @@ export function QuotaStatus({ scanner, details = false }: { scanner: Scan; detai
       )}
       {open && quota && (
         <Text style={styles.body}>
-          Оновлено {new Date(quota.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}.
-          Довгі чеки можуть витрачати більше ліміту.
+          Оцінка на найближчі 24 години, оновлено{' '}
+          {new Date(quota.updatedAt).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}. Після перших
+          сканувань число уточнюється за фактичною вартістю фото. Довгі чеки витрачають більше.
         </Text>
       )}
     </View>
