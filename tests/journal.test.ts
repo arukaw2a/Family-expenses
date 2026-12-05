@@ -469,8 +469,12 @@ test('two family accounts share local edits, retries, period totals and deletion
     // Forecast migration: attempt history, growing reservation, release moments and Groq's daily block.
     await server.exec('reset role');
     await server.exec(await readFile(new URL('../supabase/migrations/20261209090000_receipt_forecast.sql', import.meta.url), 'utf8'));
-    await assert.rejects(server.query(`select ${ledgerExpr}`,params),/does not exist/);
-    type Forecast = {state:string; requests:number; tokens:number; reserve:number; blockedUntil:string|null;
+    // The Edge Function of the previous release keeps working: 12 arguments, `samples` in the answer.
+    await server.exec('set role service_role');
+    const legacy = await query<{state:string; samples:number[]}>(alice,ledgerExpr,[family.id,'status',null,null,null,null,null,null,null,2,16000,8000]);
+    assert.deepEqual([legacy.state,legacy.samples],['status',[4200]]);
+    await server.exec('reset role');
+    type Forecast = {state:string; requests:number; tokens:number; tokenHeadroom:number; reserve:number; blockedUntil:string|null;
       history:{tokens:number; at:string; outcome:string}[]; releases:{at:string; tokens:number; requests:number}[]};
     const forecastExpr = 'public.receipt_scan_ledger($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)';
     await server.exec('set role authenticated');
@@ -523,6 +527,19 @@ test('two family accounts share local edits, retries, period totals and deletion
     assert.ok(refusedState.releases.some(row => row.tokens === 0 && row.requests === 0));
     assert.equal(refusedState.blockedUntil,null);
 
+    // A daily refusal without a retry time is still a refusal before inference: no request is used.
+    await server.exec('reset role');
+    await server.query('update tracker_private.receipt_limits set retry_until = null where family_id = $1',[family.id]);
+    await server.exec('set role service_role');
+    const silentScan = randomUUID();
+    assert.equal((await scans('claim',silentScan)).state,'claimed');
+    const silent = await scans('finish',silentScan,{tokens:0,usage:{daily:true}});
+    assert.ok(silent.releases.some(row => row.tokens === 0 && row.requests === 0) && Date.parse(silent.blockedUntil!) > Date.now() + 3500_000);
+    assert.equal(silent.history.length,seeded + 3);
+    await server.exec('reset role');
+    await server.query('update tracker_private.receipt_limits set blocked_until = null where family_id = $1',[family.id]);
+    await server.exec('set role service_role');
+
     // A daily limit from Groq blocks every claim until its retry time.
     await server.exec('reset role');
     await server.query('update tracker_private.receipt_limits set retry_until = null where family_id = $1',[family.id]);
@@ -535,7 +552,31 @@ test('two family accounts share local edits, retries, period totals and deletion
     await server.query('update tracker_private.receipt_limits set retry_until = null where family_id = $1',[family.id]);
     await server.exec('set role service_role');
     assert.equal((await scans('claim',randomUUID())).state,'exhausted');
+
+    // A scan that cost more than was left keeps its debt in the signed headroom.
     await server.exec('reset role');
+    await server.query('update tracker_private.receipt_limits set blocked_until = null, retry_until = null where family_id = $1',[family.id]);
+    await server.exec('set role service_role');
+    const costlyScan = randomUUID();
+    const beforeCostly = await scans('claim',costlyScan);
+    assert.equal(beforeCostly.state,'claimed');
+    const costly = await scans('finish',costlyScan,{result:{merchant:'Довгий чек'},tokens:beforeCostly.tokens + 9500 + 4000,usage:{promptTokens:4000,completionTokens:3000}});
+    assert.equal(costly.tokens,0);
+    assert.equal(costly.tokenHeadroom,-4000);
+
+    // An attempt nobody looked at for more than a day still reaches the history before the window forgets it.
+    await server.exec('reset role');
+    await server.query('update tracker_private.receipt_limits set retry_until = null where family_id = $1',[family.id]);
+    await server.query("delete from tracker_private.receipt_requests where family_id = $1",[family.id]);
+    await server.exec('set role service_role');
+    const forgotten = randomUUID();
+    assert.equal((await scans('claim',forgotten)).state,'claimed');
+    await server.exec('reset role');
+    await server.query("update tracker_private.receipt_requests set created_at = now() - interval '25 hours' where id = $1",[forgotten]);
+    await server.exec('set role service_role');
+    await scans('status',null);
+    await server.exec('reset role');
+    assert.deepEqual((await server.query('select outcome from tracker_private.receipt_history where id = $1',[forgotten])).rows,[{outcome:'failed'}]);
   } finally {
     first.db.close();
     second.db.close();

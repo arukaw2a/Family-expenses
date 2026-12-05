@@ -161,12 +161,13 @@ Deno.serve(async (req) => {
       remaining = limit && /^\d+$/.test(limit) ? Number(limit) : null;
       reset = seconds(answer.headers.get('x-ratelimit-reset-requests'));
       if (answer.status === 429) {
-        retry = seconds(answer.headers.get('retry-after')) ?? 30;
         used = 0;
         status = 429;
-        // Groq names the limit it hit: a daily one (tokens or requests per day) blocks scans until the retry time.
+        // Groq names the limit it hit: a daily one (tokens or requests per day) blocks scans until the retry time,
+        // an hour when Groq gives none.
         const message = String((await answer.json().catch(() => null))?.error?.message ?? '');
         const daily = remaining === 0 || /per day|\((TPD|RPD)\)/i.test(message);
+        retry = seconds(answer.headers.get('retry-after')) ?? (daily ? 3600 : 30);
         if (daily) usage.daily = true;
         code = daily ? 'exhausted' : 'waiting';
       } else if (answer.ok) {

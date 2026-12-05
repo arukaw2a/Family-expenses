@@ -4,7 +4,10 @@
 --  * The reservation charged at claim grows to the most expensive measured attempt of the last 30 days,
 --    so the last scan the forecast promises can always start.
 --  * A daily limit reported by Groq (429 on tokens or requests per day) blocks claims until its retry time.
---  * The ledger returns the attempts for the cost model and the moments the 24-hour window releases budget.
+--  * The ledger returns the attempts for the cost model and the moments the 24-hour window releases budget,
+--    with signed headroom: a scan can cost more than was left, and that debt must not vanish from the forecast.
+--  * p_usage has a default and the answer keeps `samples`, so the Edge Function deployed before this migration
+--    keeps working until the new one is deployed.
 begin;
 create table tracker_private.receipt_history (
   family_id uuid not null references tracker_private.families(id) on delete cascade,
@@ -32,7 +35,7 @@ drop function public.receipt_scan_ledger(uuid,text,uuid,text,jsonb,integer,integ
 create function public.receipt_scan_ledger(
   p_family uuid, p_action text, p_id uuid, p_fingerprint text, p_result jsonb,
   p_tokens integer, p_remaining integer, p_reset_seconds integer, p_retry_seconds integer,
-  p_daily_requests integer, p_daily_tokens integer, p_reserve integer, p_usage jsonb
+  p_daily_requests integer, p_daily_tokens integer, p_reserve integer, p_usage jsonb default null
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   previous tracker_private.receipt_requests%rowtype;
@@ -45,6 +48,9 @@ declare
   response jsonb;
   attempts jsonb;
   releases jsonb;
+  samples jsonb;
+  request_headroom integer;
+  token_headroom integer;
   available_requests integer;
   available_tokens integer;
   oldest timestamptz;
@@ -53,9 +59,8 @@ declare
   usage jsonb := coalesce(p_usage, '{}'::jsonb);
 begin
   perform pg_advisory_xact_lock(hashtextextended('scans:' || p_family::text,0));
-  delete from tracker_private.receipt_requests where family_id = p_family and created_at < now() - interval '24 hours';
-  delete from tracker_private.receipt_history where family_id = p_family and created_at < now() - interval '120 days';
-  -- An attempt that never finished keeps its reservation charged and is remembered as failed.
+  -- An attempt that never finished keeps its reservation charged and is remembered as failed. This runs before
+  -- the 24-hour cleanup, so an attempt nobody looked at for a day still reaches the history.
   with stale as (
     update tracker_private.receipt_requests set state = 'failed'
       where family_id = p_family and state = 'processing' and created_at < now() - interval '90 seconds'
@@ -66,10 +71,14 @@ begin
   on conflict (family_id, id) do update set
     created_at = excluded.created_at, outcome = excluded.outcome, tokens = excluded.tokens,
     prompt_tokens = null, completion_tokens = null, image_bytes = null, items = null;
+  delete from tracker_private.receipt_requests where family_id = p_family and created_at < now() - interval '24 hours';
+  delete from tracker_private.receipt_history where family_id = p_family and created_at < now() - interval '120 days';
   select * into previous from tracker_private.receipt_requests where family_id = p_family and id = p_id;
 
   if p_action = 'finish' and previous.state = 'processing' then
-    final_state := case when p_result is not null then 'done' when p_retry_seconds is not null then 'limited' else 'failed' end;
+    -- Groq refused before inference (a pause or a daily limit): nothing was spent and no request was used.
+    final_state := case when p_result is not null then 'done'
+      when p_retry_seconds is not null or (usage->>'daily')::boolean is true then 'limited' else 'failed' end;
     update tracker_private.receipt_requests set
       state = final_state, tokens = coalesce(p_tokens,tokens), result = p_result
     where family_id = p_family and id = p_id;
@@ -102,9 +111,11 @@ begin
   select greatest(p_reserve, least(p_daily_tokens, coalesce(max(tokens), 0))) into reserve
     from tracker_private.receipt_history
     where family_id = p_family and created_at > now() - interval '30 days' and completion_tokens is not null;
-  available_requests := greatest(0, least(p_daily_requests - used_requests,
-    case when limits.expires_at > now() then limits.remaining - inflight else p_daily_requests end));
-  available_tokens := greatest(0,p_daily_tokens - used_tokens);
+  request_headroom := least(p_daily_requests - used_requests,
+    case when limits.expires_at > now() then limits.remaining - inflight else p_daily_requests end);
+  token_headroom := p_daily_tokens - used_tokens;
+  available_requests := greatest(0, request_headroom);
+  available_tokens := greatest(0, token_headroom);
 
   if p_action = 'claim' then
     if previous.state = 'limited' and previous.fingerprint = p_fingerprint
@@ -129,6 +140,8 @@ begin
       outcome := 'claimed';
       available_requests := available_requests - 1;
       available_tokens := available_tokens - reserve;
+      request_headroom := request_headroom - 1;
+      token_headroom := token_headroom - reserve;
     end if;
   end if;
 
@@ -142,8 +155,13 @@ begin
       'at',created_at + interval '24 hours','tokens',tokens,'requests',case when state <> 'limited' then 1 else 0 end
     ) order by created_at),'[]'::jsonb)
     into releases from tracker_private.receipt_requests where family_id = p_family;
+  -- Read by the Edge Function of the previous release.
+  select coalesce(jsonb_agg(tokens),'[]'::jsonb) into samples from
+    (select tokens from tracker_private.receipt_requests where family_id = p_family and state = 'done'
+      order by created_at desc limit 30) recent_done;
   return jsonb_build_object('state',outcome,'result',response,'requests',available_requests,
-    'tokens',available_tokens,'reserve',reserve,'history',attempts,'releases',releases,'updatedAt',now(),
+    'tokens',available_tokens,'requestHeadroom',request_headroom,'tokenHeadroom',token_headroom,
+    'reserve',reserve,'history',attempts,'releases',releases,'samples',samples,'updatedAt',now(),
     'retryUntil',case when limits.retry_until > now() then limits.retry_until
       when inflight > 0 and outcome <> 'claimed' then now() + interval '4 seconds' end,
     'blockedUntil',case when blocked then limits.blocked_until end,

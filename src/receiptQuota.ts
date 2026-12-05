@@ -35,7 +35,10 @@ export function formatCapacity({ low, high }: Capacity) {
   return spread >= 2 && spread >= low * 0.1 ? `${low}–${high}` : `щонайменше ${low}`;
 }
 
+/** «о 14:20», «об 11:05» (before a vowel), «завтра о 09:30». */
 export function formatMoment(at: number, now: number) {
-  const time = new Date(at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
-  return new Date(at).toDateString() === new Date(now).toDateString() ? 'о ' + time : 'завтра о ' + time;
+  const date = new Date(at);
+  const time = date.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+  const preposition = date.getHours() === 11 ? 'об ' : 'о ';
+  return (date.toDateString() === new Date(now).toDateString() ? '' : 'завтра ') + preposition + time;
 }

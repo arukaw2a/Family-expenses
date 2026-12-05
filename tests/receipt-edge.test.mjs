@@ -242,6 +242,9 @@ test('receipt endpoint reports usage to the ledger, answers with the forecast an
     assert.equal(finished.p_usage.daily, true);
     assert.equal(finished.p_retry_seconds, 3600);
     assert.equal(finished.p_tokens, 0);
+    groq = () => Response.json({ error: { message: 'Rate limit reached on requests per day (RPD)' } }, { status: 429 });
+    assert.equal((await (await handle(request())).json()).code, 'exhausted');
+    assert.equal(finished.p_retry_seconds, 3600, 'a daily refusal without retry-after blocks for an hour');
 
     groq = () =>
       Response.json(

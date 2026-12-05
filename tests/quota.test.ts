@@ -120,3 +120,36 @@ test('real scans of about 1950 tokens raise the forecast step by step, without j
   // Never more than the ledger would allow if every photo cost the cheapest seen price.
   assert.ok(steps[30] <= 1 + Math.floor((188_673 - reservation) / 1_791));
 });
+
+test('a debt from a scan that cost more than was left delays the releases', () => {
+  const history = attempts(200, 3_000);
+  // The ledger shows 0 left but is 4000 over the limit: a 9000-token release brings back only 5000.
+  const quota = forecast(ledger({ tokens: 0, tokenHeadroom: -4_000, history, releases: [{ at: at(hour), tokens: 9_000, requests: 1 }] }));
+  assert.deepEqual(quota.schedule?.map((row) => row.low), [0]);
+  const later = forecast(ledger({ tokens: 0, tokenHeadroom: -4_000, history, releases: [{ at: at(hour), tokens: 13_000, requests: 1 }] }));
+  assert.deepEqual(later.schedule?.map((row) => row.low), [0, 1]);
+  // Requests behave the same: the signed headroom, not the clamped count, receives the releases.
+  const requests = forecast(ledger({ requests: 0, requestHeadroom: -1, history, releases: [{ at: at(hour), tokens: 0, requests: 1 }] }));
+  assert.deepEqual(requests.schedule?.map((row) => row.low), [0]);
+});
+
+test('counts stop at the requests left and large budgets switch to coarser, still pessimistic steps', () => {
+  const tiny = forecast(ledger({ tokens: 5_000_000, requests: 1000, history: attempts(200, 1_000) }));
+  // 5 000 000 tokens use 5000-token steps, so 1000-token photos count as 5000: cautious, and capped by requests.
+  assert.ok(tiny.low! >= 900 && tiny.high! <= 1000, `${tiny.low}–${tiny.high}`);
+  assert.equal(forecast(ledger({ tokens: 200_000, requests: 3, history: attempts(200, 1_000) })).high, 3);
+  const spread = Array.from({ length: 200 }, (_, i) => ({ tokens: 1_500 + (i % 40) * 250, at: at(-i * hour), outcome: 'done' }));
+  const started = performance.now();
+  const big = forecast(ledger({ tokens: 1_000_000, requests: 1000, history: spread }));
+  assert.ok(performance.now() - started < 1_000, 'a status call stays cheap');
+  const cheapest = 1 + Math.floor((1_000_000 - reservation) / 1_500);
+  assert.ok(big.low! > 120 && big.high! < cheapest, `${big.low}–${big.high}`);
+});
+
+test('times read naturally in Ukrainian', async () => {
+  const { formatMoment } = await import('../src/receiptQuota.ts');
+  const local = (h: number, m: number, plusDays = 0) => new Date(2026, 11, 5 + plusDays, h, m).getTime();
+  assert.equal(formatMoment(local(14, 20), local(10, 0)), 'о 14:20');
+  assert.equal(formatMoment(local(11, 5), local(10, 0)), 'об 11:05');
+  assert.equal(formatMoment(local(9, 30, 1), local(22, 0)), 'завтра о 09:30');
+});

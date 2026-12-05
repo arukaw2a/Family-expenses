@@ -8,20 +8,24 @@ import { capacityAt, formatCapacity, formatMoment, nextChange, nextIncrease } fr
 import { Icon, space, useShared } from './ui';
 
 type Response = { quota?: Quota; receipt?: Receipt; code?: string };
+/** The server's clock minus the phone's, measured when the answer arrived: schedule times are server times. */
+type Shown = Quota & { clockOffset?: number };
 export function useReceiptScan(available: boolean, familyId: string) {
-  const [quota, setQuota] = useState<Quota>();
+  const [quota, setQuota] = useState<Shown>();
   const [offline, setOffline] = useState(false);
   const [problem, setProblem] = useState('');
   const cacheKey = 'receipt.quota.' + familyId;
   const latest = useRef('');
+  const currentKey = useRef(cacheKey);
   useEffect(() => {
     let active = true;
+    currentKey.current = cacheKey;
     latest.current = '';
     setQuota(undefined);
     void SecureStore.getItemAsync(cacheKey)
       .then((value) => {
         if (!active || !value) return;
-        const cached = JSON.parse(value) as Quota;
+        const cached = JSON.parse(value) as Shown;
         if (cached.updatedAt > latest.current) {
           latest.current = cached.updatedAt;
           setQuota(cached);
@@ -34,14 +38,17 @@ export function useReceiptScan(available: boolean, familyId: string) {
   }, [cacheKey]);
   const remember = useCallback(
     (value: Quota) => {
+      // An answer started for another family (the key changed meanwhile) is dropped.
+      if (cacheKey !== currentKey.current) return;
       setOffline(false);
       setProblem('');
       // Answers can arrive out of order: an older one neither replaces the shown forecast nor the cache.
       if (value.updatedAt <= latest.current) return;
       latest.current = value.updatedAt;
-      setQuota(value);
+      const shown = { ...value, clockOffset: Date.parse(value.updatedAt) - Date.now() || 0 };
+      setQuota(shown);
       // Keychain values stay small: the nearest schedule entries are enough for an offline estimate.
-      const cached = { ...value, schedule: value.schedule?.slice(0, 16) };
+      const cached = { ...shown, schedule: value.schedule?.slice(0, 16) };
       void SecureStore.setItemAsync(cacheKey, JSON.stringify(cached)).catch(() => {});
     },
     [cacheKey],
@@ -100,8 +107,11 @@ export function QuotaStatus({ scanner, details = false }: { scanner: Scan; detai
   const styles = useShared();
 
   const [open, setOpen] = useState(details);
-  const [now, setNow] = useState(Date.now);
+  const [phoneNow, setNow] = useState(Date.now);
   const quota = scanner.quota;
+  // Server time: a phone clock running ahead must not advance the schedule before the server does.
+  const offset = quota?.clockOffset ?? 0;
+  const now = phoneNow + offset;
   const retry = Math.max(0, Math.ceil(((quota?.retryUntil ? Date.parse(quota.retryUntil) : 0) - now) / 1000));
   // A short pause between scans counts down; a long one is a daily limit and is shown with its time.
   const pause = retry > 0 && retry <= 300;
@@ -111,13 +121,21 @@ export function QuotaStatus({ scanner, details = false }: { scanner: Scan; detai
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
   }, [pause, quota?.retryUntil]);
+  // A long pause becomes a countdown in its last five minutes.
+  const countdownAt = quota?.retryUntil ? Date.parse(quota.retryUntil) - 300_000 : 0;
+  useEffect(() => {
+    const wait = countdownAt - (Date.now() + offset);
+    if (!(wait > 0)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(wait + 500, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [countdownAt, offset]);
   const change = quota && nextChange(quota, now);
   useEffect(() => {
     setNow(Date.now());
     if (!change) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(0, change - Date.now()) + 500, 2 ** 31 - 1));
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(0, change - Date.now() - offset) + 500, 2 ** 31 - 1));
     return () => clearTimeout(timer);
-  }, [change, quota]);
+  }, [change, quota, offset]);
   const capacity = quota && capacityAt(quota, now);
   const increase = quota && nextIncrease(quota, now);
   const restored = quota?.blockedUntil ?? quota?.resetAt;
@@ -133,7 +151,9 @@ export function QuotaStatus({ scanner, details = false }: { scanner: Scan; detai
     : increase
       ? capacity.low
         ? `Наступне поповнення ${formatMoment(increase.at, now)}: +${increase.gain} фото.`
-        : `Перші фото повернуться ${formatMoment(increase.at, now)}.`
+        : increase.gain === 1
+          ? `Перше фото повернеться ${formatMoment(increase.at, now)}.`
+          : `Перші фото повернуться ${formatMoment(increase.at, now)}.`
       : !capacity.low && !pause && restored && Date.parse(restored) > now
         ? `Ліміт поновиться ${formatMoment(Date.parse(restored), now)}.`
         : '';
