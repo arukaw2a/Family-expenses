@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
-import type { Receipt } from '../supabase/functions/_shared/receipt-v1';
+import type { Receipt } from '../supabase/functions/_shared/receipt-v2';
 import type { Quota } from '../supabase/functions/_shared/quota';
 import { scanRequest } from './api';
 import { capacityAt, formatCapacity, formatMoment, nextChange, nextIncrease } from './receiptQuota';

@@ -108,3 +108,15 @@ test('a large daily budget with cheap photos stays fast', () => {
   assert.ok(quota.low! > 400);
   assert.ok(performance.now() - started < 2_000);
 });
+
+test('real scans of about 1950 tokens raise the forecast step by step, without jumps', () => {
+  // The server ledger of 05.12: 188 673 tokens and 996 requests left, scans of 1 791–1 947 tokens.
+  const done = [1947, 1947, 1791, 1946, 1905];
+  const steps = Array.from({ length: 31 }, (_, count) =>
+    forecast(ledger({ requests: 996, tokens: 188_673, history: Array.from({ length: count }, (_, i) => ({ tokens: done[i % 5], at: at(0), outcome: 'done' })) })).low!,
+  );
+  assert.ok(steps.every((value, i) => !i || (value >= steps[i - 1] && value - steps[i - 1] <= 4)), steps.join(' '));
+  assert.ok(steps[0] < 40 && steps[30] > 65, steps.join(' '));
+  // Never more than the ledger would allow if every photo cost the cheapest seen price.
+  assert.ok(steps[30] <= 1 + Math.floor((188_673 - reservation) / 1_791));
+});

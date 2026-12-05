@@ -1,7 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, Share, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
+import { useFonts } from 'expo-font';
+import { Alert, AppState, Linking, Share, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { activeAccount, api, auth, errorMessage } from './api';
 import type { Family } from './domain';
@@ -9,7 +10,9 @@ import { Journal } from './Journal';
 import { LocalStore } from './localStore';
 import { parseQuickExpense } from './quickExpense';
 import type { QuickExpense } from './quickExpense';
-import { Action, ErrorText, Icon, Loading, makeStyles, radius, Sheet, space, type, useShared, usePalette, Wordmark } from './ui';
+import { Action, Art, ErrorText, Icon, Loading, makeStyles, radius, Sheet, space, type, useShared, usePalette, Wordmark } from './ui';
+import { fontFiles } from './theme';
+import { categoryArt } from './icons';
 import { useConnection } from './useJournal';
 
 // Apple sign-in needs an Apple Developer Program membership; add it back here once the iOS build ships.
@@ -33,7 +36,13 @@ function Intro({ title, children }: { title: string; children: React.ReactNode }
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.intro}>
       <Wordmark />
       <View style={styles.introTitleBox}>
+        <View style={styles.introArt}>
+          <Art source={categoryArt.groceries} size={64} />
+          <Art source={categoryArt.home} size={64} />
+          <Art source={categoryArt.cafe} size={64} />
+        </View>
         <Text style={styles.introTitle} accessibilityRole="header">{title}</Text>
+        <Text style={styles.introText}>Спільний журнал покупок для всієї родини: вручну, з виписки monobank або з фото чека.</Text>
       </View>
       {children}
     </ScrollView>
@@ -437,15 +446,24 @@ function Root() {
 }
 
 export default function App() {
-  const dark = useColorScheme() === "dark";
-  return <SafeAreaProvider><StatusBar barStyle={dark ? "light-content" : "dark-content"} /><Root /></SafeAreaProvider>;
+  // Without the fonts the app still works in the system font, so a failed load does not block it.
+  const [loaded, failed] = useFonts(fontFiles);
+  return <SafeAreaProvider>
+    <StatusBar barStyle="dark-content" />
+    {loaded || failed ? <Root /> : null}
+  </SafeAreaProvider>;
 }
 
 const useLocalStyles = makeStyles((c) => StyleSheet.create({
   intro: { width: '100%', maxWidth: 500, alignSelf: 'center', padding: space[6], paddingTop: space[5], gap: space[4], flexGrow: 1 },
-  introTitleBox: { marginTop: space[6], paddingVertical: space[5], paddingHorizontal: space[5], borderRadius: radius.lg, backgroundColor: c.primary },
-  introTitle: { ...type.display, color: c.onPrimary },
-  setupCard: { backgroundColor: c.surface, borderRadius: radius.lg, padding: space[4], gap: space[3] },
+  introTitleBox: {
+    marginTop: space[4], paddingVertical: space[6], paddingHorizontal: space[5], borderRadius: radius.hero,
+    backgroundColor: c.inverseSurface, gap: space[2],
+  },
+  introArt: { flexDirection: 'row', gap: space[2], marginBottom: space[2] },
+  introTitle: { ...type.display, color: c.onInverseSurface },
+  introText: { ...type.body, color: c.onInverseSurfaceMuted },
+  setupCard: { backgroundColor: c.surface, borderRadius: radius.xl, padding: space[4], gap: space[3], borderBottomWidth: 1, borderColor: c.outlineVariant },
   cardTitle: { ...type.title, color: c.onSurface },
   code: {
     ...type.headline, letterSpacing: 1.5, textAlign: 'center', color: c.onPrimaryContainer, padding: space[4],

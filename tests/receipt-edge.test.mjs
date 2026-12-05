@@ -172,8 +172,8 @@ test('receipt endpoint reports usage to the ledger, answers with the forecast an
     currency: 'UAH',
     total: '40.00',
     items: [
-      { name: 'Хліб', amount: '20.00', category: 'groceries', quantity: null, unit: null },
-      { name: 'Молоко', amount: '20.00', category: 'groceries', quantity: null, unit: null },
+      { name: 'Хліб', amount: '20.00', category: 'groceries', subcategory: null, quantity: null, unit: null },
+      { name: 'Молоко', amount: '20.00', category: 'groceries', subcategory: null, quantity: null, unit: null },
     ],
     flags: [],
   };

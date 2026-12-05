@@ -1,17 +1,15 @@
-// Design tokens of «Сімейні витрати». Mirror of design/tokens.json (the design system artifact).
-// Components read semantic roles only; a theme swaps the semantic layer.
-import { useColorScheme } from 'react-native';
+// Design tokens of «Сімейні витрати», concept «Вечір × Затишок» (design/merged/index.html).
+// Light theme only: warm paper background, white cards, a dark «evening» hero card and terracotta accent.
+// Components read semantic roles only.
 import type { TextStyle } from 'react-native';
 import type { Category } from './domain';
 
 const primitive = {
-  green700: '#226254', green200: '#B4E5CF', green100: '#DCEEE2', green900: '#264237', green950: '#152720',
-  stone50: '#F4F3EF', stone0: '#FFFFFF', stone100: '#EAEEEB', stone200: '#DCE4DF', stone500: '#7A8984',
-  stone600: '#586763', stone950: '#17201F',
-  night950: '#141B19', night900: '#202927', night800: '#2A3532', night700: '#33443D', night500: '#7D9188',
-  night300: '#B0C2BA', night50: '#F0F7F3',
-  red700: '#A6312D', red900: '#7A2420', red100: '#FBE3E0', red200: '#FFACAA', red50: '#FFDAD7', red950: '#4F2422',
-  sand100: '#F3E9D1', sand900: '#453B24',
+  paper: '#FBF4EA', white: '#FFFFFF', sand: '#F5E9DA', line: '#E8D9C7', ink: '#2B2320', muted: '#74655C',
+  outline: '#9A887C', terracotta: '#B9503B', blush: '#F7DDD4', blushInk: '#5A2216', sage: '#E1EAD5',
+  sageInk: '#2F4626', butter: '#F9E6B8', evening: '#2E2420', eveningRaised: '#45372F', eveningMuted: '#CDBBAB',
+  honey: '#F6C978', honeyInk: '#2B1A08', peach: '#F08A6E', cocoa: '#7A4A3A', red: '#A3271F',
+  redSoft: '#FBE0DC', redInk: '#6B1A14',
 } as const;
 const p = primitive;
 
@@ -21,53 +19,51 @@ export type Palette = {
   onSurface: string; onSurfaceMuted: string;
   outline: string; outlineVariant: string;
   primary: string; onPrimary: string; primaryContainer: string; onPrimaryContainer: string;
+  secondaryContainer: string; onSecondaryContainer: string;
   warningContainer: string; onWarningContainer: string;
   error: string; errorContainer: string; onErrorContainer: string;
-  inverseSurface: string; onInverseSurface: string; inversePrimary: string;
+  /** The dark hero card and the snackbar. */
+  inverseSurface: string; inverseSurfaceRaised: string; onInverseSurface: string; onInverseSurfaceMuted: string;
+  inversePrimary: string; onInversePrimary: string;
+  /** Spending progress on the hero card and the current month in charts. */
+  progress: string;
+  /** A month over its budget in charts. */
+  over: string;
   scrim: string;
+  /** Ring and bar colour of each category. */
   category: Record<Category, string>;
 };
 
 export const light: Palette = {
   dark: false,
-  background: p.stone50, surface: p.stone0, surfaceDim: p.stone100,
-  onSurface: p.stone950, onSurfaceMuted: p.stone600,
-  outline: p.stone500, outlineVariant: p.stone200,
-  primary: p.green700, onPrimary: p.stone0, primaryContainer: p.green100, onPrimaryContainer: p.stone950,
-  warningContainer: p.sand100, onWarningContainer: p.stone950,
-  error: p.red700, errorContainer: p.red100, onErrorContainer: p.red900,
-  inverseSurface: '#2C3432', onInverseSurface: p.stone0, inversePrimary: p.green200,
-  scrim: 'rgba(23,32,31,0.4)',
-  category: { groceries: '#E8EFD8', home: '#F4E9D6', transport: '#E2ECEB', leisure: '#EEE8F4', other: '#EDECE3' },
+  background: p.paper, surface: p.white, surfaceDim: p.sand,
+  onSurface: p.ink, onSurfaceMuted: p.muted,
+  outline: p.outline, outlineVariant: p.line,
+  primary: p.terracotta, onPrimary: p.white, primaryContainer: p.blush, onPrimaryContainer: p.blushInk,
+  secondaryContainer: p.sage, onSecondaryContainer: p.sageInk,
+  warningContainer: p.butter, onWarningContainer: p.ink,
+  error: p.red, errorContainer: p.redSoft, onErrorContainer: p.redInk,
+  inverseSurface: p.evening, inverseSurfaceRaised: p.eveningRaised, onInverseSurface: p.paper,
+  onInverseSurfaceMuted: p.eveningMuted, inversePrimary: p.honey, onInversePrimary: p.honeyInk,
+  progress: p.peach, over: p.cocoa,
+  scrim: 'rgba(43,35,32,0.45)',
+  category: {
+    groceries: '#E8913F', cafe: '#A9774A', home: '#D46A5A', bills: '#5B74A8', transport: '#7FA7D6',
+    health: '#E46B5E', kids: '#B98457', clothes: '#6F95C2', leisure: '#E5B54A', pets: '#7FA061',
+    beauty: '#E9A3A8', travel: '#5F86B8', gifts: '#E8B04B', other: '#C49A68',
+  },
 };
 
-export const dark: Palette = {
-  dark: true,
-  background: p.night950, surface: p.night900, surfaceDim: p.night800,
-  onSurface: p.night50, onSurfaceMuted: p.night300,
-  outline: p.night500, outlineVariant: p.night700,
-  primary: p.green200, onPrimary: p.green950, primaryContainer: p.green900, onPrimaryContainer: p.night50,
-  warningContainer: p.sand900, onWarningContainer: p.night50,
-  error: p.red200, errorContainer: p.red950, onErrorContainer: p.red50,
-  inverseSurface: '#E3ECE7', onInverseSurface: p.stone950, inversePrimary: p.green700,
-  scrim: 'rgba(0,0,0,0.6)',
-  category: { groceries: '#2E3A2C', home: '#3D3424', transport: '#253A3A', leisure: '#363044', other: '#34332B' },
-};
-
+/** The app has one, light theme; the hook keeps components independent of where colours come from. */
 export function usePalette(): Palette {
-  return useColorScheme() === 'dark' ? dark : light;
+  return light;
 }
 
-/** Styles built from the palette, created once per theme. */
+/** Styles built from the palette, created once. */
 export function makeStyles<T>(factory: (c: Palette) => T): () => T {
-  const cache = new Map<Palette, T>();
+  let styles: T | undefined;
   return function useStyles() {
-    const c = usePalette();
-    let styles = cache.get(c);
-    if (!styles) {
-      styles = factory(c);
-      cache.set(c, styles);
-    }
+    styles ??= factory(light);
     return styles;
   };
 }
@@ -78,24 +74,41 @@ export function alpha(hex: string, opacity: number) {
   return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${opacity})`;
 }
 
-export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const;
-export const radius = { sm: 12, md: 16, lg: 24, full: 999 } as const;
+export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 7: 28, 8: 32 } as const;
+export const radius = { sm: 12, md: 16, lg: 22, xl: 26, hero: 28, sheet: 30, full: 999 } as const;
 export const size = {
   targetMin: 48, control: 52, amountField: 76, categoryTile: 40, icon: 24, iconSmall: 20,
-  fab: 56, nav: 80, progress: 8,
+  bubble: 66, rowIcon: 48, sourceIcon: 72, tabAdd: 58, nav: 72, progress: 8,
 } as const;
 export const opacity = { pressed: 0.12, disabledContent: 0.38, disabledContainer: 0.12 } as const;
+/** From this window width (dp) screens lay out in two columns. */
+export const wide = 560;
+
+/** Nunito, loaded in App.tsx. Android picks a face by family name, so styles never set fontWeight. */
+export const font = {
+  regular: 'Nunito_400Regular',
+  semibold: 'Nunito_600SemiBold',
+  bold: 'Nunito_700Bold',
+  heavy: 'Nunito_800ExtraBold',
+} as const;
+export const fontFiles = {
+  [font.regular]: require('@expo-google-fonts/nunito/400Regular/Nunito_400Regular.ttf'),
+  [font.semibold]: require('@expo-google-fonts/nunito/600SemiBold/Nunito_600SemiBold.ttf'),
+  [font.bold]: require('@expo-google-fonts/nunito/700Bold/Nunito_700Bold.ttf'),
+  [font.heavy]: require('@expo-google-fonts/nunito/800ExtraBold/Nunito_800ExtraBold.ttf'),
+};
 
 const tabular: TextStyle['fontVariant'] = ['tabular-nums'];
 export const type = {
-  amountHero: { fontSize: 44, lineHeight: 48, fontWeight: '700', letterSpacing: -1.5, fontVariant: tabular },
-  amountInput: { fontSize: 36, lineHeight: 44, fontWeight: '700', letterSpacing: -1, fontVariant: tabular },
-  amountRow: { fontSize: 16, lineHeight: 24, fontWeight: '700', fontVariant: tabular },
-  display: { fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -1 },
-  headline: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.5 },
-  title: { fontSize: 18, lineHeight: 24, fontWeight: '700', letterSpacing: -0.2 },
-  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
-  label: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  caption: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  amountHero: { fontFamily: font.heavy, fontSize: 44, lineHeight: 50, letterSpacing: -1.2, fontVariant: tabular },
+  amountInput: { fontFamily: font.heavy, fontSize: 40, lineHeight: 48, letterSpacing: -1, fontVariant: tabular },
+  amountRow: { fontFamily: font.heavy, fontSize: 16, lineHeight: 22, fontVariant: tabular },
+  display: { fontFamily: font.heavy, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
+  headline: { fontFamily: font.heavy, fontSize: 24, lineHeight: 30, letterSpacing: -0.4 },
+  title: { fontFamily: font.heavy, fontSize: 18, lineHeight: 24 },
+  bodyStrong: { fontFamily: font.bold, fontSize: 16, lineHeight: 22 },
+  body: { fontFamily: font.regular, fontSize: 16, lineHeight: 23 },
+  label: { fontFamily: font.bold, fontSize: 14, lineHeight: 20 },
+  caption: { fontFamily: font.semibold, fontSize: 13, lineHeight: 18 },
+  micro: { fontFamily: font.bold, fontSize: 12, lineHeight: 16 },
 } satisfies Record<string, TextStyle>;

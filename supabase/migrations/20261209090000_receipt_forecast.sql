@@ -20,6 +20,11 @@ create table tracker_private.receipt_history (
 );
 create index receipt_history_recent on tracker_private.receipt_history (family_id, created_at desc);
 alter table tracker_private.receipt_history enable row level security;
+-- Finished attempts of the current 24-hour window seed the history, so the forecast starts from real costs.
+insert into tracker_private.receipt_history (family_id, id, created_at, outcome, tokens)
+  select family_id, id, created_at, state, tokens from tracker_private.receipt_requests
+  where state in ('done','failed','limited')
+on conflict do nothing;
 alter table tracker_private.receipt_limits add column blocked_until timestamptz;
 
 drop function public.receipt_scan_ledger(uuid,text,uuid,text,jsonb,integer,integer,integer,integer,integer,integer,integer);

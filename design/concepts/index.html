@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Концепції дизайну</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800;900&family=Geologica:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product review: three app concepts side by side, mock-ups are the content
+   IDEA a design review wall: real phone screens you can resize like a device lab
+   PICTURE the four live phone screens of the chosen concept, large, reflowing at each preset size
+   COLOUR neutral page that steps back; each concept brings its own palette taken from the clay icons
+   TYPE Manrope for the page; concepts use Manrope, Nunito, Geologica
+   LAYOUT tabs and controls on top, screens in a row on desktop, stacked one per screen on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#F1EFEA,#101113);--ink:light-dark(#18181A,#F2F0EB);--mu:light-dark(#5F5D58,#A19F99);--ln:light-dark(#DDD9D1,#2A2B2F);--pn:light-dark(#FFFFFF,#1A1B1E)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #3F6FB5;outline-offset:2px}
+.top{padding:24px max(4vw,16px) 8px;max-width:1880px;margin:0 auto}
+.top h1{margin:0 0 4px;font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em}
+.top p{margin:0;color:var(--mu);max-width:70ch}
+.bar{z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--ln)}
+.bar-in{max-width:1880px;margin:0 auto;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1px solid var(--ln);background:var(--pn);border-radius:999px;min-height:44px;padding:0 16px;font-weight:700;display:flex;align-items:center;gap:8px}
+.tab i{width:14px;height:14px;border-radius:50%;display:block}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:flex;border:1px solid var(--ln);border-radius:999px;background:var(--pn);padding:3px}
+.seg button{border:0;background:transparent;border-radius:999px;min-height:38px;padding:0 12px;font-size:14px;font-weight:600;color:var(--mu)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.lbl{font-size:13px;color:var(--mu);margin-right:-10px}
+.intro{max-width:1880px;margin:0 auto;padding:18px max(4vw,16px) 0;display:grid;gap:10px}
+.intro h2{margin:0;font-size:26px;line-height:1.1;letter-spacing:-.01em}
+.intro p{margin:0;max-width:75ch}
+.facts{display:flex;flex-wrap:wrap;gap:8px}
+.facts span{background:var(--pn);border:1px solid var(--ln);border-radius:999px;padding:4px 12px;font-size:13px}
+.wall{max-width:1880px;margin:0 auto;padding:20px max(4vw,16px) 40px;display:flex;flex-wrap:wrap;gap:36px 28px;justify-content:center}
+.shot{display:flex;flex-direction:column;gap:10px;align-items:center}
+.shot h3{margin:0;font-size:15px;font-weight:700;align-self:flex-start}
+.slot{position:relative}
+.dev{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:34px;overflow:hidden;container-type:inline-size;box-shadow:0 0 0 8px light-dark(#1d1d1f,#3a3b3f),0 18px 40px rgba(0,0,0,.18)}
+@media(min-width:700px){.bar{position:sticky;top:0}}
+@media(max-width:600px){.tabs{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}.tab{flex:none}.lbl{display:none}.wall{padding:16px 12px 32px}.intro p{font-size:15px}}
+.tn{font-variant-numeric:tabular-nums}
+.foot{max-width:1880px;margin:0 auto;padding:0 max(4vw,16px) 40px;color:var(--mu);font-size:13px}
+
+/* shared screen scaffolding */
+.scr{width:100%;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);position:relative}
+.scr *{min-width:0}
+.body{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1}
+.ico{display:block;object-fit:contain;flex:none}
+.ph{display:flex;align-items:center;justify-content:center;border:2px dashed var(--ln);border-radius:30%;color:var(--mu);font-weight:800;flex:none}
+.split{display:grid;gap:16px}
+.hs{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none}
+.hs>*{flex:none}
+.sv{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ibtn{width:44px;height:44px;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.m1{display:none}
+@container (max-width:380px){.m3{display:none}.m1{display:inline}}
+@container (min-width:560px){.m3{display:none}.m1{display:inline}.A .hero .big{font-size:40px}.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.wide-hide{display:none}}
+
+/* A · Вечір */
+.A{font-family:Manrope,system-ui,sans-serif;--bg:#EEECE7;--sf:#FFFFFF;--s2:#E9E6DF;--ink:#17181B;--mu:#5E5D58;--ln:#D6D2CA;--ac:#F4C55B;--on:#1A1408;--act:#7A5608;--hero:#17181B;--hi:#F5F2EC;--hm:#B3B1AA;--h2:#2C2D32}
+.A.dk{--bg:#121316;--sf:#1C1D21;--s2:#26282D;--ink:#F5F2EC;--mu:#A3A39D;--ln:#33353A;--act:#F4C55B;--hero:#1C1D21;--h2:#2E3035}
+.A .card{background:var(--sf);border-radius:24px}
+.A .hero{background:var(--hero);color:var(--hi);border-radius:28px;padding:16px 16px 20px;display:grid;gap:14px}
+.A .pseg{display:flex;gap:4px;background:var(--h2);border-radius:999px;padding:4px}
+.A .pseg span{flex:1;text-align:center;height:34px;line-height:34px;border-radius:999px;font-size:13px;font-weight:600;color:var(--hm)}
+.A .pseg .on{background:var(--ac);color:var(--on);font-weight:800}
+.A .big{font-weight:800;letter-spacing:-.04em;line-height:1;font-size:clamp(38px,12cqw,60px)}
+.A .key{border:0;border-radius:20px;background:var(--sf);color:var(--ink);font-size:26px;font-weight:700;min-height:52px}
+.A .chip{display:flex;align-items:center;gap:6px;height:44px;padding:0 14px 0 6px;border-radius:999px;background:var(--sf);font-size:14px;font-weight:700;white-space:nowrap}
+.A .chip.on{background:var(--ac);color:var(--on)}
+.A .btn{border:0;border-radius:999px;min-height:56px;background:var(--ac);color:var(--on);font-weight:800;font-size:16px;width:100%}
+
+/* B · Затишок */
+.B{font-family:Nunito,system-ui,sans-serif;--bg:#FBF4EA;--sf:#FFFFFF;--s2:#F6EBDD;--ink:#2B2320;--mu:#74655C;--ln:#E8D9C7;--ac:#B9503B;--on:#FFFFFF;--act:#B9503B;--acs:#F7DDD4;--sage:#E1EAD5;--but:#F9E6B8}
+.B.dk{--bg:#1E1915;--sf:#2A231E;--s2:#352C25;--ink:#F6EDE3;--mu:#BBAA9C;--ln:#40362D;--ac:#F08A6E;--on:#2B1208;--act:#F4A189;--acs:#4A2C24;--sage:#2F3628;--but:#3E3420}
+.B .card{background:var(--sf);border-radius:26px;box-shadow:0 1px 0 var(--ln)}
+.B .pill{height:40px;padding:0 16px;border-radius:999px;background:var(--s2);display:flex;align-items:center;font-weight:700;font-size:14px;color:var(--mu);white-space:nowrap}
+.B .pill.on{background:var(--ink);color:var(--bg)}
+.B .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.B .tile{background:var(--sf);border-radius:22px;padding:12px 10px;display:grid;justify-items:center;gap:2px;text-align:center}
+.B .btn{border:0;border-radius:18px;min-height:54px;background:var(--ac);color:var(--on);font-weight:800;font-size:16px;width:100%}
+.B .btn2{border:0;border-radius:18px;min-height:54px;background:var(--s2);color:var(--ink);font-weight:800;font-size:16px;width:100%}
+.B .paper{background:var(--sf);border-radius:18px 18px 0 0;padding:18px 18px 10px;position:relative;margin-bottom:12px}
+.B .paper::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:12px;background:linear-gradient(-45deg,transparent 8px,var(--sf) 0) 0 0/16px 12px repeat-x,linear-gradient(45deg,transparent 8px,var(--sf) 0) 0 0/16px 12px repeat-x}
+
+/* C · Ясність */
+.C{font-family:Geologica,system-ui,sans-serif;--bg:#FAFAF7;--sf:#FFFFFF;--ink:#141414;--mu:#66655F;--ln:#E5E3DD;--ac:#3F6FB5;--on:#FFFFFF;--act:#2F5C9E;--acs:#E7EEF8}
+.C.dk{--bg:#0F1012;--sf:#18191C;--ink:#F2F1EC;--mu:#9C9B95;--ln:#2A2B2F;--ac:#8FB2E6;--on:#0F1012;--act:#9DBDEB;--acs:#1B2433}
+.C .tabs2{display:flex;gap:18px;font-size:15px;font-weight:500;color:var(--mu)}
+.C .tabs2 .on{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.C .tabs2 span{padding:10px 0}
+.C .giant{font-weight:300;letter-spacing:-.045em;line-height:.95;font-size:clamp(48px,17cqw,92px)}
+.C .hr{border-top:1px solid var(--ln)}
+.C .lrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}
+.C .tag{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px 0 6px;border:1px solid var(--ln);border-radius:12px;font-size:15px;background:var(--sf);white-space:nowrap}
+.C .btn{border:0;border-radius:14px;min-height:52px;background:var(--ac);color:var(--on);font-weight:600;font-size:16px;width:100%}
+.C .btn2{border:1px solid var(--ln);border-radius:14px;min-height:52px;background:transparent;color:var(--ink);font-weight:600;font-size:16px;width:100%}
+@media (prefers-reduced-motion:no-preference){.dev{transition:width .25s,height .25s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Сімейні витрати: три концепції</h1>
+  <p>Чотири основні екрани кожної концепції з вашими 3D-іконками. Перемикайте тему й розмір екрана: макет перебудовується під ширину й висоту, а не розтягується.</p>
+</header>
+<div class="bar"><div class="bar-in">
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <span class="lbl">Тема</span>
+  <div class="seg" id="theme"><button data-v="light">Світла</button><button data-v="dark">Темна</button></div>
+  <span class="lbl">Екран</span>
+  <div class="seg" id="size"><button data-v="0">360</button><button data-v="1">390</button><button data-v="2">430</button><button data-v="3">600</button></div>
+</div></div>
+<section class="intro" id="intro"></section>
+<main class="wall" id="wall"></main>
+<p class="foot">Дані на екранах умовні. Пунктирні кружечки з літерою — місця для іконок нових категорій, які ще не згенеровані. Розміри: 360×740 — компактний Android, 390×844 і 430×932 — звичайні й великі телефони, 600×960 — розкладний телефон у відкритому стані.</p>
+
+<script>
+{
+const SIZES=[[360,740],[390,844],[430,932],[600,960]];
+const st={c:'vechir',theme:null,size:1};
+try{const s=JSON.parse(localStorage.getItem('fe-concepts')||'{}');if(s.size!=null)st.size=s.size}catch(e){}
+const nf=new Intl.NumberFormat('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2});
+const n0=new Intl.NumberFormat('uk-UA',{maximumFractionDigits:0});
+const eur=v=>nf.format(v)+' €', eur0=v=>n0.format(v)+' €', uah=v=>nf.format(v)+' ₴';
+const P={search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',back:'<path d="M15 5l-7 7 7 7"/>',fwd:'<path d="M9 5l7 7-7 7"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',plus:'<path d="M12 5v14M5 12h14"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',pie:'<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.5 3.2-5.5 6-5.5s5.2 2 6 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 3.5 1.5 4 4"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',bank:'<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',check:'<path d="M5 12l5 5 9-10"/>',del:'<path d="M9 6h11v12H9l-6-6z"/><path d="M12 10l4 4M16 10l-4 4"/>',down:'<path d="M6 9l6 6 6-6"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',note:'<path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>',up:'<path d="M12 19V5M5 12l7-7 7 7"/>',link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'};
+const sv=(k,s=22)=>`<svg class="sv" style="width:${s}px;height:${s}px" viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`;
+const CATS=[
+ {n:'Продукти',v:486.20,ic:'groceries',c:'#E8913F'},{n:'Дім',v:212.00,ic:'home',c:'#D46A5A'},
+ {n:'Рахунки',v:168.50,c:'#7FA7D6'},{n:'Кафе',v:96.40,c:'#C9955E'},
+ {n:'Транспорт',v:88.30,ic:'transport',c:'#4F7DBE'},{n:'Здоров’я',v:64.90,c:'#E39A9A'},
+ {n:'Діти',v:58.00,c:'#E9B640'},{n:'Одяг',v:44.10,c:'#86A866'},
+ {n:'Дозвілля',v:30.00,ic:'leisure',c:'#A685C2'},{n:'Подарунки',v:0,c:'#EFA3A0'},{n:'Інше',v:0,ic:'other',c:'#A7A29A'}];
+const SUBS=[{n:'Овочі й фрукти',v:92.40,ic:'g-produce'},{n:'М’ясо й риба',v:118.60,ic:'g-meat'},{n:'Молочне й яйця',v:74.30,ic:'g-dairy'},{n:'Бакалія',v:58.90,ic:'g-pantry'},{n:'Солодощі й снеки',v:42.10,ic:'g-sweets'},{n:'Напої',v:38.70,ic:'g-drinks'},{n:'Хліб і випічка',v:31.80,ic:'g-bakery'},{n:'Заморожене',v:17.20,ic:'g-frozen'},{n:'Інші продукти',v:12.20,ic:'g-other'}];
+const DAYS=[{d:'Сьогодні, субота',s:'Сб, 5 грудня',t:40.41,items:[{n:'Сільпо',c:'Продукти, 8 позицій',w:'Оля',v:18.51,ic:'groceries'},{n:'Кіно «Оскар»',c:'Дозвілля',w:'Андрій',v:14.00,ic:'leisure'},{n:'Bolt',c:'Транспорт',w:'Андрій',v:7.90,ic:'transport'}]},
+ {d:'Учора, п’ятниця',s:'Пт, 4 грудня',t:64.40,items:[{n:'Епіцентр',c:'Дім',w:'Оля',v:36.80,ic:'home'},{n:'АТБ',c:'Продукти',w:'Андрій',v:23.40,ic:'groceries'},{n:'Нова пошта',c:'Інше',w:'Оля',v:4.20,ic:'other'}]}];
+const RECEIPT=[{n:'Банани, 1,2 кг',v:89.90,s:'Овочі й фрукти',ic:'g-produce'},{n:'Філе куряче, 0,8 кг',v:231.20,s:'М’ясо й риба',ic:'g-meat'},{n:'Молоко 2,5%, 2 шт.',v:109.80,s:'Молочне й яйця',ic:'g-dairy'},{n:'Хліб житній',v:42.50,s:'Хліб і випічка',ic:'g-bakery'},{n:'Гречка, 1 кг',v:68.90,s:'Бакалія',ic:'g-pantry'},{n:'Шоколад чорний',v:74.30,s:'Солодощі й снеки',ic:'g-sweets'},{n:'Вода, 6 л',v:52.00,s:'Напої',ic:'g-drinks'},{n:'Засіб для посуду',v:93.80,s:'Дім',ic:'home',moved:true}];
+const YEAR=[1310,1185,1420,1260,1390,1505,1640,1475,1330,1290,1455,1248.40];
+const MON=['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
+const BUDGET=1600, SPENT=1248.40, LEFT=BUDGET-SPENT, YT=YEAR.reduce((a,b)=>a+b,0);
+const ic=(name,s,ini)=>name?`<img class="ico" src="icons/${name}.png" alt="" width="${s}" height="${s}" style="width:${s}px;height:${s}px">`:`<span class="ph" style="width:${s}px;height:${s}px;font-size:${Math.round(s*.4)}px" title="Іконка ще генерується">${ini||''}</span>`;
+const catIc=(c,s)=>ic(c.ic,s,c.n[0]);
+const maxY=Math.max(...YEAR,BUDGET);
+
+/* ---------- A · Вечір ---------- */
+const A={
+journal:()=>`<div class="body" style="padding:16px 16px 110px;display:grid;gap:16px;align-content:start">
+ <div class="row"><div style="display:flex"><span style="width:38px;height:38px;border-radius:50%;background:#EFA3A0;color:#3A1715;display:grid;place-items:center;font-weight:800;border:2px solid var(--bg)">О</span><span style="width:38px;height:38px;border-radius:50%;background:#8FB4E8;color:#10233D;display:grid;place-items:center;font-weight:800;border:2px solid var(--bg);margin-left:-10px">А</span></div>
+  <div class="grow"><div style="font-size:13px;color:var(--mu)">Сімейний журнал</div><div style="font-weight:800">Оля й Андрій</div></div>
+  <button class="ibtn" style="background:var(--sf)" aria-label="Пошук">${sv('search',20)}</button></div>
+ <div class="split">
+  <div class="hero">
+   <div class="pseg"><span>День</span><span>Тиждень</span><span class="on">Місяць</span><span>Рік</span></div>
+   <div class="row" style="justify-content:space-between;color:var(--hm)">${sv('back',18)}<b style="font-size:14px">Грудень 2026</b><span style="opacity:.35">${sv('fwd',18)}</span></div>
+   <div class="big num" style="text-align:center">${eur(SPENT)}</div>
+   <div style="display:grid;gap:8px"><div style="height:10px;border-radius:9px;background:var(--h2)"><div style="width:${SPENT/BUDGET*100}%;height:100%;border-radius:9px;background:var(--ac)"></div></div>
+   <div class="row num" style="justify-content:space-between;font-size:13px;color:var(--hm)"><span>Залишок <b style="color:var(--hi)">${eur(LEFT)}</b></span><span>з ${eur0(BUDGET)}</span></div></div>
+  </div>
+  <div style="display:grid;gap:16px">
+   <div class="hs" style="margin-right:-16px;padding-right:16px">${CATS.filter(c=>c.v).map(c=>`<div style="display:grid;justify-items:center;gap:4px;width:68px"><span style="width:64px;height:64px;border-radius:50%;background:var(--sf);display:grid;place-items:center;box-shadow:inset 0 0 0 2px ${c.c}">${catIc(c,44)}</span><span style="font-size:12px;color:var(--mu)">${c.n}</span><b class="num" style="font-size:13px;margin-top:-4px">${eur0(c.v)}</b></div>`).join('')}</div>
+   ${DAYS.map(d=>`<div><div class="row num" style="justify-content:space-between;font-size:13px;font-weight:700;color:var(--mu);padding:0 6px 8px"><span>${d.d}</span><span>${eur(d.t)}</span></div>
+    <div class="card" style="padding:4px 0">${d.items.map(i=>`<div class="row" style="padding:8px 14px"><span style="width:46px;height:46px;border-radius:15px;background:var(--s2);display:grid;place-items:center">${ic(i.ic,36)}</span><span class="grow"><b style="display:block;font-size:15px">${i.n}</b><span style="font-size:12px;color:var(--mu)">${i.c}, ${i.w}</span></span><b class="num">${eur(i.v)}</b></div>`).join('')}</div></div>`).join('')}
+  </div>
+ </div></div>
+ <nav style="position:absolute;left:16px;right:16px;bottom:18px;display:flex;gap:10px;align-items:center">
+  <div style="flex:1;height:62px;border-radius:999px;background:var(--hero);display:flex;justify-content:space-around;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.28)">
+   ${[['list','Журнал',1],['pie','Бюджет'],['users','Родина']].map(([k,t,on])=>`<span style="display:grid;justify-items:center;gap:2px;font-size:11px;font-weight:700;color:${on?'var(--ac)':'var(--hm)'};min-width:60px">${sv(k)}${t}</span>`).join('')}
+  </div>
+  <span style="width:62px;height:62px;border-radius:50%;background:var(--ac);color:var(--on);display:grid;place-items:center;box-shadow:0 10px 30px rgba(244,197,91,.35)" aria-label="Додати покупку">${sv('plus',28)}</span>
+ </nav>`,
+add:()=>`<div class="body" style="padding:12px 16px 16px;display:flex;flex-direction:column;gap:14px;min-height:100%">
+ <div class="row"><button class="ibtn" style="background:var(--sf)" aria-label="Закрити">${sv('close',20)}</button><b class="grow" style="text-align:center;font-size:16px">Нова покупка</b><span style="width:44px"></span></div>
+ <div class="pseg" style="background:var(--sf)"><span class="on">Вручну</span><span style="color:var(--mu)">Виписка</span><span style="color:var(--mu)">Фото чека</span></div>
+ <div style="display:grid;justify-items:center;gap:8px;padding:6px 0"><div class="big num">18,50 €</div><span style="display:flex;align-items:center;gap:4px;height:34px;padding:0 12px;border-radius:999px;background:var(--sf);font-size:13px;font-weight:700">EUR ${sv('down',16)}</span></div>
+ <div class="hs" style="margin:0 -16px;padding:0 16px">${CATS.slice(0,6).map((c,i)=>`<span class="chip${i?'':' on'}">${catIc(c,32)}${c.n}</span>`).join('')}</div>
+ <div class="row" style="gap:10px"><span class="chip" style="padding:0 14px">${sv('cal',18)}Сьогодні</span><span class="chip grow" style="padding:0 14px;color:var(--mu);font-weight:500">${sv('note',18)}Нотатка, магазин</span></div>
+ <div style="flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:minmax(52px,1fr);gap:8px;min-height:240px">${['1','2','3','4','5','6','7','8','9',',','0','⌫'].map(k=>`<button class="key" aria-label="${k==='⌫'?'Стерти':k}">${k==='⌫'?sv('del',26):k}</button>`).join('')}</div>
+ <button class="btn">Зберегти 18,50 €</button></div>`,
+receipt:()=>`<div class="body" style="padding:12px 16px 100px;display:grid;gap:14px;align-content:start">
+ <div class="row"><button class="ibtn" style="background:var(--sf)" aria-label="Назад">${sv('back',20)}</button><b class="grow" style="font-size:16px">Перевірка чека</b></div>
+ <div class="split">
+ <div style="display:grid;gap:14px">
+  <div class="hero" style="gap:6px"><span style="font-size:13px;color:var(--hm)">Сільпо, 5 грудня, 14:32</span><div class="big num" style="font-size:clamp(34px,10cqw,52px)">${uah(762.40)}</div><span class="tn" style="color:var(--hm);font-size:14px">= <b style="color:var(--ac)">${eur(18.51)}</b> за курсом 41,19 ₴</span></div>
+  <div class="card row" style="padding:12px 14px">${ic('source-statement',44)}<span class="grow"><b style="display:block;font-size:14px">Збіг із випискою</b><span class="tn" style="font-size:12px;color:var(--mu)">−762,40 ₴, картка •• 4417</span></span><span style="width:30px;height:30px;border-radius:50%;background:var(--ac);color:var(--on);display:grid;place-items:center">${sv('check',18)}</span></div>
+ </div>
+ <div class="card" style="padding:6px 0">${RECEIPT.map(r=>`<div class="row" style="padding:8px 14px">${ic(r.ic,34)}<span class="grow"><b style="display:block;font-size:14px">${r.n}</b><span style="font-size:12px;color:${r.moved?'var(--act)':'var(--mu)'}">${r.moved?'Перенесено в «Дім»':r.s}</span></span><b class="num" style="font-size:14px">${uah(r.v)}</b></div>`).join('')}</div>
+ </div>
+ <p style="margin:0;font-size:13px;color:var(--mu)">Позиції замінять загальну категорію платежу в бюджеті. Сума в євро збережеться.</p></div>
+ <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px 18px;background:linear-gradient(transparent,var(--bg) 30%)"><button class="btn">Зберегти покупку</button></div>`,
+budget:()=>{let acc=0;const stops=CATS.filter(c=>c.v).map(c=>{const a=acc;acc+=c.v/SPENT*360;return `${c.c} ${a}deg ${acc}deg`}).join(',');
+ return `<div class="body" style="padding:16px 16px 110px;display:grid;gap:16px;align-content:start">
+ <div class="row"><b class="grow" style="font-size:24px;letter-spacing:-.02em">Бюджет</b><div class="pseg" style="background:var(--sf);width:180px"><span style="color:var(--mu)">Місяць</span><span class="on">Рік</span></div></div>
+ <div class="split">
+ <div class="hero" style="gap:10px"><div class="row" style="justify-content:space-between;color:var(--hm);font-size:14px"><b>2026</b><span class="num">в середньому ${eur0(YT/12)}</span></div>
+  <div class="big num" style="font-size:clamp(34px,10cqw,52px)">${eur0(YT)}</div>
+  <div style="display:flex;align-items:flex-end;gap:5px;height:130px;position:relative;margin-top:6px"><div style="position:absolute;left:0;right:0;bottom:${BUDGET/maxY*100}%;border-top:1px dashed var(--hm);opacity:.6"></div>
+   ${YEAR.map((v,i)=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px"><div style="width:100%;height:${v/maxY*100}%;border-radius:8px;background:${i===11?'var(--ac)':'var(--h2)'}"></div></div>`).join('')}</div>
+  <div style="display:flex;gap:5px;font-size:10px;color:var(--hm);text-align:center">${MON.map(m=>`<span style="flex:1"><span class="m3">${m}</span><span class="m1">${m[0]}</span></span>`).join('')}</div>
+ </div>
+ <div style="display:grid;gap:14px">
+  <div class="card row" style="padding:16px;gap:16px"><div style="width:120px;height:120px;border-radius:50%;background:conic-gradient(${stops});display:grid;place-items:center;flex:none"><div style="width:84px;height:84px;border-radius:50%;background:var(--sf);display:grid;place-items:center;text-align:center;font-size:12px;color:var(--mu);line-height:1.2">Грудень<br><b class="num" style="font-size:15px;color:var(--ink)">${eur0(SPENT)}</b></div></div>
+   <div style="display:grid;gap:4px;font-size:13px"><span style="color:var(--mu)">Залишок орієнтиру</span><b class="num" style="font-size:22px">${eur(LEFT)}</b><span style="color:var(--mu)">з ${eur0(BUDGET)}, ${Math.round(SPENT/BUDGET*100)}% витрачено</span></div></div>
+  <div class="card" style="padding:6px 0">${CATS.filter(c=>c.v).map((c,i)=>`<div style="padding:8px 14px"><div class="row">${catIc(c,34)}<b class="grow" style="font-size:14px">${c.n}</b><b class="num" style="font-size:14px">${eur(c.v)}</b>${i===0?`<span style="color:var(--mu);transform:rotate(180deg)">${sv('down',18)}</span>`:''}</div>
+   <div style="height:6px;border-radius:6px;background:var(--s2);margin:6px 0 0 46px"><div style="width:${c.v/CATS[0].v*100}%;height:100%;border-radius:6px;background:${c.c}"></div></div>
+   ${i===0?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin:10px 0 4px 46px">${SUBS.map(s=>`<div class="row" style="gap:6px;background:var(--s2);border-radius:14px;padding:6px 8px">${ic(s.ic,26)}<span class="grow" style="font-size:12px;line-height:1.2">${s.n}<br><b class="num">${eur(s.v)}</b></span></div>`).join('')}</div>`:''}</div>`).join('')}</div>
+ </div></div></div>
+ <nav style="position:absolute;left:16px;right:16px;bottom:18px;display:flex;gap:10px;align-items:center">
+  <div style="flex:1;height:62px;border-radius:999px;background:var(--hero);display:flex;justify-content:space-around;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.28)">${[['list','Журнал'],['pie','Бюджет',1],['users','Родина']].map(([k,t,on])=>`<span style="display:grid;justify-items:center;gap:2px;font-size:11px;font-weight:700;color:${on?'var(--ac)':'var(--hm)'};min-width:60px">${sv(k)}${t}</span>`).join('')}</div>
+  <span style="width:62px;height:62px;border-radius:50%;background:var(--ac);color:var(--on);display:grid;place-items:center">${sv('plus',28)}</span></nav>`}
+};
+
+/* ---------- B · Затишок ---------- */
+const bNav=on=>`<nav style="position:absolute;left:0;right:0;bottom:0;background:var(--sf);border-radius:26px 26px 0 0;box-shadow:0 -1px 0 var(--ln);padding:8px 8px 14px;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;text-align:center;font-size:12px;font-weight:800">
+ ${[['list','Журнал'],['pie','Бюджет'],null,['search','Пошук'],['users','Родина']].map((x,i)=>x?`<span style="display:grid;justify-items:center;gap:2px;color:${x[1]===on?'var(--act)':'var(--mu)'};padding-top:6px">${sv(x[0])}${x[1]}</span>`:`<span style="display:grid;justify-items:center"><span style="width:60px;height:60px;border-radius:22px;background:var(--ac);color:var(--on);display:grid;place-items:center;margin-top:-30px;box-shadow:0 8px 20px rgba(185,80,59,.35)" aria-label="Додати покупку">${sv('plus',28)}</span></span>`).join('')}</nav>`;
+const B={
+journal:()=>`<div class="body" style="padding:18px 16px 110px;display:grid;gap:16px;align-content:start">
+ <div class="row"><div class="grow"><div style="font-size:14px;color:var(--mu);font-weight:700">Субота, 5 грудня</div><div style="font-size:26px;font-weight:900;letter-spacing:-.01em;line-height:1.1">Добрий вечір, Олю</div></div>
+  <div style="display:flex"><span style="width:42px;height:42px;border-radius:50%;background:var(--acs);color:var(--act);display:grid;place-items:center;font-weight:900;border:3px solid var(--bg)">О</span><span style="width:42px;height:42px;border-radius:50%;background:var(--sage);color:var(--ink);display:grid;place-items:center;font-weight:900;border:3px solid var(--bg);margin-left:-12px">А</span></div></div>
+ <div class="split">
+ <div class="card" style="padding:16px;display:grid;gap:12px;background:var(--but)">
+  <div class="row" style="align-items:flex-start">${ic('budget',84)}<div class="grow"><div style="font-size:14px;font-weight:700;color:var(--mu)">Скарбничка грудня</div><div class="num" style="font-size:clamp(28px,8cqw,40px);font-weight:900;line-height:1.1">${eur(LEFT)}</div><div style="font-size:14px;color:var(--mu)">ще можна витратити</div></div></div>
+  <div style="height:16px;border-radius:12px;background:var(--sf);padding:3px"><div style="width:${SPENT/BUDGET*100}%;height:100%;border-radius:9px;background:var(--ac)"></div></div>
+  <div class="row num" style="justify-content:space-between;font-size:14px;font-weight:700"><span>Витрачено ${eur(SPENT)}</span><span style="color:var(--mu)">з ${eur0(BUDGET)}</span></div>
+ </div>
+ <div style="display:grid;gap:14px">
+  <div class="hs" style="gap:8px">${['День','Тиждень','Місяць','Рік'].map(p=>`<span class="pill${p==='Місяць'?' on':''}">${p}</span>`).join('')}</div>
+  <div class="tiles">${CATS.filter(c=>c.v).slice(0,6).map(c=>`<div class="tile">${catIc(c,56)}<span style="font-size:13px;font-weight:700;color:var(--mu)">${c.n}</span><b class="num" style="font-size:15px">${eur0(c.v)}</b></div>`).join('')}</div>
+ </div></div>
+ <div style="font-size:18px;font-weight:900">Останні покупки</div>
+ ${DAYS[0].items.concat(DAYS[1].items.slice(0,2)).map(i=>`<div class="card row" style="padding:10px 14px 10px 10px">${ic(i.ic,52)}<span class="grow"><b style="display:block;font-size:16px">${i.n}</b><span style="font-size:13px;color:var(--mu)">${i.c}</span></span><span style="display:grid;justify-items:end;gap:2px"><b class="num" style="font-size:16px">${eur(i.v)}</b><span style="font-size:12px;font-weight:800;padding:1px 8px;border-radius:999px;background:${i.w==='Оля'?'var(--acs)':'var(--sage)'}">${i.w}</span></span></div>`).join('')}
+ </div>${bNav('Журнал')}`,
+add:()=>`<div class="body" style="padding:18px 16px;filter:blur(2px);opacity:.5;pointer-events:none" aria-hidden="true"><div style="font-size:26px;font-weight:900">Добрий вечір, Олю</div><div class="card" style="height:150px;margin-top:16px;background:var(--but)"></div><div class="tiles" style="margin-top:16px">${CATS.slice(0,3).map(c=>`<div class="tile">${catIc(c,56)}</div>`).join('')}</div></div>
+ <div style="position:absolute;inset:0;background:rgba(30,20,15,.35)"></div>
+ <div style="position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow:auto;background:var(--bg);border-radius:30px 30px 0 0;padding:10px 16px 22px;display:grid;gap:14px">
+  <span style="width:44px;height:5px;border-radius:3px;background:var(--ln);justify-self:center"></span>
+  <div class="row"><b class="grow" style="font-size:22px;font-weight:900">Як додамо покупку?</b><button class="ibtn" style="background:var(--s2)" aria-label="Закрити">${sv('close',20)}</button></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
+   ${[['source-manual','Вручну','Сума й категорія за п’ять секунд'],['source-statement','З виписки monobank','Оберіть списання за останні 30 днів'],['source-receipt','Фото чека','Розпізнаємо позиції й підкатегорії']].map(([i,t,d])=>`<div class="card row" style="padding:12px;align-items:center">${ic(i,72)}<span class="grow"><b style="display:block;font-size:17px">${t}</b><span style="font-size:14px;color:var(--mu);line-height:1.3;display:block">${d}</span></span></div>`).join('')}
+  </div>
+  <div style="font-size:15px;font-weight:800;color:var(--mu)">Повторити нещодавнє</div>
+  <div class="hs" style="gap:8px;margin:0 -16px;padding:0 16px">${[['groceries','Хліб','1,20 €'],['transport','Bolt','7,90 €'],['leisure','Кіно','14,00 €'],['home','Епіцентр','36,80 €']].map(([i,t,v])=>`<span class="card row" style="gap:6px;padding:6px 14px 6px 6px;border-radius:999px">${ic(i,34)}<b style="font-size:14px">${t}</b><span class="num" style="font-size:14px;color:var(--mu)">${v}</span></span>`).join('')}</div>
+ </div>`,
+receipt:()=>{const groups=[];RECEIPT.forEach(r=>{let g=groups.find(x=>x.s===r.s);if(!g)groups.push(g={s:r.s,ic:r.ic,items:[],moved:r.moved});g.items.push(r)});
+ return `<div class="body" style="padding:12px 16px 150px;display:grid;gap:14px;align-content:start">
+ <div class="row"><button class="ibtn" style="background:var(--s2)" aria-label="Назад">${sv('back',20)}</button><b class="grow" style="font-size:20px;font-weight:900">Перевіримо чек</b></div>
+ <div class="split">
+ <div style="display:grid;gap:12px">
+  <div class="card row" style="padding:12px;background:var(--sage)">${ic('source-statement',56)}<span class="grow"><b style="display:block;font-size:15px">Знайшли списання в monobank</b><span class="tn" style="font-size:13px;color:var(--mu)">−762,40 ₴ о 14:32, картка •• 4417</span></span><span style="width:52px;height:30px;border-radius:999px;background:var(--ac);padding:3px;display:flex;justify-content:flex-end" role="img" aria-label="Прив’язано"><span style="width:24px;height:24px;border-radius:50%;background:var(--on)"></span></span></div>
+  <div class="card" style="padding:14px 16px;display:grid;gap:2px"><span style="font-size:14px;color:var(--mu);font-weight:700">Разом до журналу</span><b class="num" style="font-size:clamp(30px,9cqw,44px);font-weight:900;line-height:1.1">${eur(18.51)}</b><span class="tn" style="font-size:14px;color:var(--mu)">762,40 ₴ за курсом 41,19 ₴</span></div>
+ </div>
+ <div class="paper">
+  <div class="row" style="justify-content:space-between;margin-bottom:6px"><b style="font-size:18px">Сільпо</b><span style="font-size:13px;color:var(--mu)">5 грудня, 14:32</span></div>
+  ${groups.map(g=>`<div style="padding:8px 0;border-top:1px dashed var(--ln)"><div class="row" style="gap:8px">${ic(g.ic,36)}<b class="grow" style="font-size:14px;color:${g.moved?'var(--act)':'var(--ink)'}">${g.moved?'Дім, не продукти':g.s}</b></div>
+   ${g.items.map(r=>`<div class="row" style="padding:2px 0 0 44px;font-size:14px"><span class="grow">${r.n}</span><span class="num">${uah(r.v)}</span></div>`).join('')}</div>`).join('')}
+  <div class="row num" style="border-top:2px dashed var(--ln);padding-top:10px;font-weight:900;font-size:16px;justify-content:space-between"><span>Разом</span><span>${uah(762.40)}</span></div>
+ </div></div></div>
+ <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px 18px;background:var(--bg);display:grid;gap:8px;box-shadow:0 -1px 0 var(--ln)"><button class="btn">Зберегти покупку</button><button class="btn2">Змінити позиції</button></div>`},
+budget:()=>`<div class="body" style="padding:18px 16px 110px;display:grid;gap:16px;align-content:start">
+ <div class="row"><b class="grow" style="font-size:26px;font-weight:900">Бюджет</b><div class="hs" style="gap:6px"><span class="pill">Місяць</span><span class="pill on">Рік</span></div></div>
+ <div class="split">
+ <div class="card" style="padding:16px;display:grid;gap:10px">
+  <div class="row" style="justify-content:space-between"><span style="font-weight:800;color:var(--mu)">2026 рік</span><span class="num" style="font-size:13px;color:var(--mu)">в середньому ${eur0(YT/12)}</span></div>
+  <b class="num" style="font-size:clamp(30px,9cqw,44px);font-weight:900;line-height:1">${eur0(YT)}</b>
+  <div style="display:flex;align-items:flex-end;gap:6px;height:140px;position:relative"><div style="position:absolute;left:0;right:0;bottom:${BUDGET/maxY*100}%;border-top:2px dotted var(--ac);opacity:.7"></div>
+   ${YEAR.map((v,i)=>`<div style="flex:1;height:${v/maxY*100}%;border-radius:12px 12px 6px 6px;background:${i===11?'var(--ac)':v>BUDGET?'var(--acs)':'var(--s2)'}"></div>`).join('')}</div>
+  <div style="display:flex;gap:6px;font-size:11px;font-weight:700;color:var(--mu);text-align:center">${MON.map(m=>`<span style="flex:1"><span class="m3">${m}</span><span class="m1">${m[0]}</span></span>`).join('')}</div>
+  <span style="font-size:13px;color:var(--mu)">Пунктир — орієнтир ${eur0(BUDGET)}. Липень перевищив його на ${eur0(40)}.</span>
+ </div>
+ <div style="display:grid;gap:10px">
+  <b style="font-size:18px;font-weight:900">Грудень за категоріями</b>
+  ${CATS.filter(c=>c.v).slice(0,6).map((c,i)=>`<div class="card" style="padding:12px 14px"><div class="row">${catIc(c,46)}<span class="grow"><b style="display:block">${c.n}</b><span class="num" style="font-size:13px;color:var(--mu)">${Math.round(c.v/SPENT*100)}% місяця</span></span><b class="num">${eur(c.v)}</b></div>
+   <div style="height:10px;border-radius:8px;background:var(--s2);margin-top:8px"><div style="width:${c.v/CATS[0].v*100}%;height:100%;border-radius:8px;background:${c.c}"></div></div>
+   ${i===0?`<div class="hs" style="gap:8px;margin-top:10px">${SUBS.map(s=>`<span style="display:grid;justify-items:center;gap:2px;width:72px;text-align:center">${ic(s.ic,44)}<span style="font-size:11px;font-weight:700;color:var(--mu);line-height:1.15">${s.n}</span><b class="num" style="font-size:12px">${eur0(s.v)}</b></span>`).join('')}</div>`:''}</div>`).join('')}
+ </div></div></div>${bNav('Бюджет')}`
+};
+
+/* ---------- C · Ясність ---------- */
+const cTop=on=>`<div class="row" style="justify-content:space-between"><div class="tabs2"><span class="${on==='j'?'on':''}">Журнал</span><span class="${on==='b'?'on':''}">Бюджет</span></div><div class="row" style="gap:4px"><button class="ibtn" style="background:transparent;color:var(--ink)" aria-label="Пошук">${sv('search',20)}</button><span style="width:34px;height:34px;border-radius:50%;background:var(--acs);color:var(--act);display:grid;place-items:center;font-weight:600;font-size:14px">ОА</span></div></div>`;
+const cComposer=(typed)=>`<div style="position:absolute;left:0;right:0;bottom:0;padding:10px 12px 16px;background:var(--bg);border-top:1px solid var(--ln)"><div class="row" style="gap:8px">
+ <div class="grow row" style="height:52px;border-radius:16px;border:1px solid ${typed?'var(--ac)':'var(--ln)'};background:var(--sf);padding:0 6px 0 14px;gap:6px"><span class="grow" style="font-size:16px;color:${typed?'var(--ink)':'var(--mu)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${typed||'Сума й опис, напр. 18,50 сільпо'}${typed?'<span style="border-left:2px solid var(--ac);margin-left:1px"></span>':''}</span>${typed?`<span style="width:40px;height:40px;border-radius:12px;background:var(--ac);color:var(--on);display:grid;place-items:center" aria-label="Зберегти">${sv('up',20)}</span>`:''}</div>
+ ${typed?'':`<button class="ibtn" style="border-radius:16px;width:52px;height:52px;background:var(--sf);border:1px solid var(--ln)" aria-label="Фото чека">${sv('camera')}</button><button class="ibtn" style="border-radius:16px;width:52px;height:52px;background:var(--sf);border:1px solid var(--ln)" aria-label="Виписка monobank">${sv('bank')}</button>`}</div></div>`;
+const C={
+journal:()=>`<div class="body" style="padding:8px 20px 100px">${cTop('j')}
+ <div class="split" style="margin-top:14px">
+ <div style="display:grid;gap:14px;align-content:start">
+  <div class="row" style="justify-content:space-between;font-size:15px"><span class="row" style="gap:2px">${sv('back',18)}<b style="font-weight:500">Грудень 2026</b><span style="opacity:.3">${sv('fwd',18)}</span></span><span class="row" style="gap:10px;color:var(--mu);font-size:14px"><span>День</span><span>Тиждень</span><b style="color:var(--ink);font-weight:500">Місяць</b><span>Рік</span></span></div>
+  <div class="giant num">${nf.format(SPENT)}<span style="font-size:.45em;color:var(--mu);margin-left:6px">€</span></div>
+  <div class="tn" style="font-size:15px;color:var(--mu)">${Math.round(SPENT/BUDGET*100)}% орієнтиру, залишок <b style="color:var(--ink);font-weight:500">${eur(LEFT)}</b></div>
+  <div style="display:flex;height:14px;border-radius:4px;overflow:hidden;gap:2px">${CATS.filter(c=>c.v).map(c=>`<span style="flex:${c.v};background:${c.c}"></span>`).join('')}<span style="flex:${LEFT};background:var(--ln)"></span></div>
+  <div style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mu)">${CATS.filter(c=>c.v).slice(0,5).map(c=>`<span class="row" style="gap:6px"><i style="width:8px;height:8px;border-radius:2px;background:${c.c}"></i>${c.n} <b class="num" style="color:var(--ink);font-weight:500">${eur0(c.v)}</b></span>`).join('')}</div>
+ </div>
+ <div>${DAYS.map(d=>`<div style="margin-top:14px"><div class="row num" style="justify-content:space-between;font-size:13px;color:var(--mu);padding-bottom:6px"><span>${d.s}</span><span>${eur(d.t)}</span></div>
+  ${d.items.map(i=>`<div class="lrow">${ic(i.ic,34)}<span><span style="display:block;font-size:16px">${i.n}</span><span style="font-size:13px;color:var(--mu)">${i.c}, ${i.w}</span></span><span class="num" style="font-size:16px">${eur(i.v)}</span></div>`).join('')}</div>`).join('')}</div>
+ </div></div>${cComposer('')}`,
+add:()=>`<div class="body" style="padding:8px 20px 100px;display:grid;gap:16px;align-content:start">${cTop('j')}
+ <div style="font-size:14px;color:var(--mu)">Розпізнали з рядка вводу. Торкніться, щоб змінити.</div>
+ <div style="border:1px solid var(--ln);border-radius:18px;background:var(--sf);padding:16px;display:grid;gap:14px">
+  <div class="giant num" style="font-size:clamp(44px,14cqw,72px)">18,50<span style="font-size:.45em;color:var(--mu);margin-left:6px">€</span></div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px"><span class="tag" style="border-color:var(--ac);background:var(--acs)">${ic('groceries',30)}Продукти</span><span class="tag" style="padding:0 12px">${sv('note',18)}Сільпо</span><span class="tag" style="padding:0 12px">${sv('cal',18)}Сьогодні</span><span class="tag" style="padding:0 12px">EUR</span></div>
+ </div>
+ <div><div style="font-size:13px;color:var(--mu);padding-bottom:4px">Інші варіанти для «сільпо»</div>
+  ${[['groceries','Продукти','так було 12 разів'],['home','Дім','так було 2 рази']].map(([i,t,d],k)=>`<div class="lrow">${ic(i,30)}<span><span style="display:block">${t}</span><span style="font-size:13px;color:var(--mu)">${d}</span></span>${k?'':`<span style="color:var(--act)">${sv('check',20)}</span>`}</div>`).join('')}</div>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">${[['source-receipt','Фото чека','позиції й підкатегорії'],['source-statement','Виписка','списання за 30 днів']].map(([i,t,d])=>`<div class="row" style="border:1px solid var(--ln);border-radius:16px;padding:10px;gap:10px">${ic(i,44)}<span><span style="display:block;font-weight:500">${t}</span><span style="font-size:13px;color:var(--mu)">${d}</span></span></div>`).join('')}</div>
+ </div>${cComposer('18,50 сільпо')}`,
+receipt:()=>`<div class="body" style="padding:8px 20px 150px;display:grid;gap:14px;align-content:start">
+ <div class="row"><button class="ibtn" style="background:transparent;color:var(--ink);margin-left:-12px" aria-label="Назад">${sv('back',20)}</button><span class="grow" style="font-size:17px;font-weight:500">Чек із фото</span></div>
+ <div class="split">
+ <div style="display:grid;gap:10px;align-content:start">
+  <div style="font-size:15px;color:var(--mu)">Сільпо, 5 грудня, 14:32</div>
+  <div class="giant num" style="font-size:clamp(44px,14cqw,72px)">18,51<span style="font-size:.45em;color:var(--mu);margin-left:6px">€</span></div>
+  <div class="tn" style="font-size:15px;color:var(--mu)">762,40 ₴ за курсом 41,19 ₴</div>
+  <div class="row" style="border:1px solid var(--ln);border-radius:14px;padding:10px 12px;gap:10px;background:var(--sf)">${sv('link',20)}<span class="grow" style="font-size:14px">Прив’язано до списання monobank <span class="num" style="color:var(--mu)">−762,40 ₴</span></span><span style="color:var(--act)">${sv('check',20)}</span></div>
+ </div>
+ <div>${RECEIPT.map(r=>`<div class="lrow">${ic(r.ic,30)}<span><span style="display:block;font-size:15px">${r.n}</span><span style="font-size:13px;color:${r.moved?'var(--act)':'var(--mu)'}">${r.moved?'Дім, не продукти':r.s}</span></span><span class="num" style="font-size:15px">${uah(r.v)}</span></div>`).join('')}
+  <div class="lrow" style="grid-template-columns:minmax(0,1fr) auto;font-weight:600"><span>Разом, 8 позицій</span><span class="num">${uah(762.40)}</span></div></div>
+ </div></div>
+ <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 20px 18px;background:var(--bg);border-top:1px solid var(--ln);display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn2">Змінити</button><button class="btn">Зберегти</button></div>`,
+budget:()=>`<div class="body" style="padding:8px 20px 100px">${cTop('b')}
+ <div class="split" style="margin-top:14px">
+ <div style="display:grid;gap:12px;align-content:start">
+  <div class="row" style="justify-content:space-between;font-size:15px"><span class="row" style="gap:2px">${sv('back',18)}<b style="font-weight:500">2026</b><span style="opacity:.3">${sv('fwd',18)}</span></span><span class="row" style="gap:10px;color:var(--mu);font-size:14px"><span>Місяць</span><b style="color:var(--ink);font-weight:500">Рік</b></span></div>
+  <div class="giant num">${n0.format(YT)}<span style="font-size:.45em;color:var(--mu);margin-left:6px">€</span></div>
+  <div class="tn" style="font-size:15px;color:var(--mu)">У середньому ${eur0(YT/12)} на місяць. Найдорожчий — липень, ${eur0(1640)}.</div>
+  <div style="display:flex;align-items:flex-end;gap:4px;height:150px;position:relative;margin-top:8px"><div style="position:absolute;left:0;right:0;bottom:${BUDGET/maxY*100}%;border-top:1px dashed var(--mu)"></div><span style="position:absolute;right:0;bottom:calc(${BUDGET/maxY*100}% + 4px);font-size:12px;color:var(--mu);background:var(--bg);padding-left:4px">орієнтир ${eur0(BUDGET)}</span>
+   ${YEAR.map((v,i)=>`<div style="flex:1;height:${v/maxY*100}%;border-radius:3px;background:${i===11?'var(--ac)':'var(--ink)'};opacity:${i===11?1:.85}"></div>`).join('')}</div>
+  <div style="display:flex;gap:4px;font-size:11px;color:var(--mu);text-align:center">${MON.map(m=>`<span style="flex:1"><span class="m3">${m}</span><span class="m1">${m[0]}</span></span>`).join('')}</div>
+ </div>
+ <div><div class="row" style="justify-content:space-between;font-size:13px;color:var(--mu);padding:12px 0 6px"><span>Грудень, ${eur(SPENT)}</span><span>частка</span></div>
+  ${CATS.filter(c=>c.v).map((c,i)=>`<div class="lrow">${catIc(c,30)}<span><span class="row" style="justify-content:space-between;font-size:15px"><span>${c.n}</span><span class="num">${eur(c.v)}</span></span><span style="display:block;height:4px;border-radius:2px;background:var(--ln);margin-top:6px"><span style="display:block;width:${c.v/SPENT*100}%;height:100%;border-radius:2px;background:${c.c}"></span></span></span><span class="num" style="font-size:13px;color:var(--mu);width:34px;text-align:right">${Math.round(c.v/SPENT*100)}%</span></div>
+   ${i===0?SUBS.slice(0,5).map(s=>`<div class="lrow" style="padding:6px 0 6px 42px;border-top:0;grid-template-columns:auto minmax(0,1fr) auto">${ic(s.ic,24)}<span style="font-size:14px;color:var(--mu)">${s.n}</span><span class="num" style="font-size:14px;color:var(--mu)">${eur(s.v)}</span></div>`).join('')+`<div style="padding:2px 0 8px 42px;font-size:13px;color:var(--act)">Ще 4 підкатегорії</div>`:''}`).join('')}</div>
+ </div></div>${cComposer('')}`
+};
+
+const CON={
+ vechir:{k:'A',t:'Вечір',dot:'#F4C55B',def:'dark',m:A,h:'Вечір: темний і преміальний',p:'Фінтех-характер у м’якому виконанні. На темній основі 3D-іконки виглядають як предмети на вітрині. Головне — велика сума в «картці», категорії як сторіз і клавіатура-калькулятор на весь екран. Акцент жовтий, як монета зі скарбнички.',f:['Шрифт Manrope','Плаваюча навігація й окрема кнопка «+»','Сума вводиться з власної клавіатури','На широкому екрані — дві колонки']},
+ zatyshok:{k:'B',t:'Затишок',dot:'#B9503B',def:'light',m:B,h:'Затишок: теплий і родинний',p:'Застосунок про родину, а не про банк. Видно, хто з учасників що купив. Місячний орієнтир показано як скарбничку, категорії — як плитки з великими іконками. Додавання починається зі шторки з трьома джерелами, а чек виглядає паперовим, із позиціями за підкатегоріями.',f:['Шрифт Nunito','Нижня панель із кнопкою «+» по центру','Плитки категорій самі додають стовпці на ширшому екрані','Теракотовий акцент, як дах будиночка']},
+ yasnist:{k:'C',t:'Ясність',dot:'#3F6FB5',def:'light',m:C,h:'Ясність: світла й редакційна',p:'Мінімум декору, на першому місці цифри. Велике число, смуга з частками категорій і щільний список із вирівняними сумами. Нижньої панелі немає: замість неї рядок швидкого вводу, де «18,50 сільпо» одразу стає покупкою, поруч камера і виписка.',f:['Шрифт Geologica','Вкладки «Журнал / Бюджет» угорі','Швидкий ввід одним рядком','Іконки стоять просто на папері, без плашок']}
+};
+const SCREENS=[['journal','Журнал'],['add','Додати покупку'],['receipt','Перевірка чека'],['budget','Бюджет, місяць і рік']];
+const $=s=>document.querySelector(s);
+const tabs=$('#tabs'),wall=$('#wall'),intro=$('#intro');
+tabs.innerHTML=Object.entries(CON).map(([id,c])=>`<button class="tab" role="tab" data-id="${id}"><i style="background:${c.dot}"></i>${c.k} · ${c.t}</button>`).join('');
+function fit(){const [w,h]=SIZES[st.size];const avail=Math.min(wall.clientWidth-24,window.innerWidth-40);const s=Math.min(1,avail/w);
+ document.querySelectorAll('.slot').forEach(sl=>{sl.style.width=w*s+'px';sl.style.height=h*s+'px';const d=sl.firstElementChild;d.style.width=w+'px';d.style.height=h+'px';d.style.transform=`scale(${s})`})}
+function render(){
+ const c=CON[st.c];const th=st.theme||c.def;
+ tabs.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.id===st.c));
+ $('#theme').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===th));
+ $('#size').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===st.size));
+ intro.innerHTML=`<h2>${c.k} · ${c.h}</h2><p>${c.p}</p><div class="facts">${c.f.map(x=>`<span>${x}</span>`).join('')}</div>`;
+ wall.innerHTML=SCREENS.map(([k,t])=>`<figure class="shot" style="margin:0"><h3>${t}</h3><div class="slot"><div class="dev"><div class="scr ${c.k}${th==='dark'?' dk':''}">${c.m[k]()}</div></div></div></figure>`).join('');
+ fit();
+}
+function save(){try{localStorage.setItem('fe-concepts',JSON.stringify({size:st.size}))}catch(e){}}
+function fromHash(){const h=location.hash.slice(1);if(CON[h]&&h!==st.c){st.c=h;st.theme=null}render()}
+tabs.addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;location.hash=b.dataset.id});
+$('#theme').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.theme=b.dataset.v;render()});
+$('#size').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.size=+b.dataset.v;save();render()});
+window.addEventListener('hashchange',fromHash);
+const ro=new ResizeObserver(fit);ro.observe(wall);
+if(CON[location.hash.slice(1)])st.c=location.hash.slice(1);
+render();
+}
+</script>
+</body>
+</html>

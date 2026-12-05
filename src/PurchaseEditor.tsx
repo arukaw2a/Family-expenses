@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, Text, View } from 'react-native';
-import type { Category, Expense, Operation, Unit } from './domain';
-import { categories, formatEuros, units } from './domain';
-import { AmountInput, DateField, Field, Options } from './ImportFields';
+import { Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import type { Category, Expense, Operation, Subcategory, Unit } from './domain';
+import { categories, categoryIds, displayDate, formatEuros, units } from './domain';
+import { AmountInput, CategoryGrid, DateField, Field, Options, SubcategoryPicker } from './ImportFields';
+import { ReceiptPaper } from './Receipt';
 import { blankLine, readMeasure } from './importDraft';
 import type { DraftLine } from './importDraft';
 import { allocate, formatMoney, moneyText, parseMinor, pricedPurchase, validPurchaseDate } from './purchase';
 import type { Order, PurchaseDraft, Rate } from './purchase';
 import { exchangeRate, isoNumber, RateUnavailable } from './exchange';
-import { Action, CategoryIcon, ErrorText, Panel, space, type, useShared, usePalette } from './ui';
+import { Action, Amount, CategoryIcon, Chip, ErrorText, HeroCard, Panel, radius, space, type, useShared, usePalette } from './ui';
 
 const currencyChoices = Object.fromEntries(Object.keys(isoNumber).map((code) => [code, code])) as Record<
   string,
@@ -23,6 +24,8 @@ export type EditorData = {
   total: string;
   note: string;
   category: Category;
+  /** Grocery subcategory of a purchase without lines. */
+  subcategory?: Subcategory | '';
   lines: DraftLine[];
   photoKey?: string;
   monoKey?: string;
@@ -37,11 +40,13 @@ export function editorFromDraft(row: PurchaseDraft): EditorData {
     date: row.date,
     note: row.note,
     category: row.category,
+    subcategory: order.subcategory ?? '',
     total: moneyText(order.originalMinor, order.currency),
     lines: order.lines.map((line) => ({
       name: line.name,
       amount: moneyText(line.originalMinor, order.currency),
       category: line.category,
+      subcategory: line.subcategory ?? '',
       quantity: line.measure ? String(line.measure.value) : '',
       unit: line.measure?.unit ?? '',
     })),
@@ -106,6 +111,8 @@ export function PurchaseEditor({
   const [saving, setSaving] = useState(false);
   const [discount, setDiscount] = useState(false);
   const [printedDiscount, setPrintedDiscount] = useState('');
+  const [openLine, setOpenLine] = useState<number>();
+  const [photoOpen, setPhotoOpen] = useState(false);
   const savingRef = useRef(false);
   const target = bank ?? existing;
   const fixed =
@@ -148,7 +155,7 @@ export function PurchaseEditor({
   if (amount && (!foreign || rate) && !mismatchedBank) {
     try {
       euroPreview = pricedPurchase(
-        { ...data, originalMinor: amount, lines: [] },
+        { ...data, subcategory: undefined, originalMinor: amount, lines: [] },
         rate,
         sameValue ? target?.amountCents : undefined,
       ).amountCents;
@@ -183,9 +190,11 @@ export function PurchaseEditor({
         photoKey: data.photoKey,
         monoKey: data.monoKey,
         payment: data.payment,
+        ...(!data.lines.length && data.category === 'groceries' && data.subcategory ? { subcategory: data.subcategory } : {}),
         lines: data.lines.map((line, i) => ({
           name: line.name.trim(),
           category: line.category,
+          ...(line.category === 'groceries' && line.subcategory ? { subcategory: line.subcategory } : {}),
           originalMinor: allocated[i],
           measure: readMeasure(line.quantity, line.unit),
         })),
@@ -227,29 +236,63 @@ export function PurchaseEditor({
     }
   }
 
+  const receipt = Boolean(image || data.lines.length);
+  const lineTotal = /^[A-Z]{3}$/.test(data.currency);
+  const lineEditor = (line: DraftLine, index: number) => (
+    <View style={{ gap: space[3], paddingLeft: 44, paddingTop: space[2], paddingBottom: space[3] }}>
+      <Field label="Назва" value={line.name} maxLength={120} onChange={(name) => changeLine(index, { name })} />
+      <Field label="Сума за позицію" value={line.amount} onChange={(amount) => changeLine(index, { amount })} decimal />
+      <View style={{ gap: space[2] }}>
+        <Text style={[type.label, { color: c.onSurfaceMuted, fontSize: 15 }]}>Категорія</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2] }}>
+          {categoryIds.map((key) => <Chip key={key} label={categories[key]} selected={line.category === key}
+            leading={<CategoryIcon category={key} size={30} />}
+            onPress={() => changeLine(index, { category: key, subcategory: key === 'groceries' ? line.subcategory : '' })} />)}
+        </ScrollView>
+      </View>
+      {line.category === 'groceries' && <SubcategoryPicker label="Підкатегорія" value={line.subcategory}
+        select={(subcategory) => changeLine(index, { subcategory })} />}
+      <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'flex-end' }}>
+        <View style={{ flex: 1 }}>
+          <Field label="Кількість" value={line.quantity} decimal
+            onChange={(quantity) => changeLine(index, { quantity, unit: quantity ? line.unit : '' })} />
+        </View>
+      </View>
+      {Boolean(line.quantity) && <Options label="Одиниця" value={line.unit} choices={units}
+        select={(unit: Unit) => changeLine(index, { unit })} />}
+      <Action text="Прибрати позицію" icon="trash-outline" variant="danger" onPress={() => {
+        setOpenLine(undefined);
+        change({ lines: data.lines.filter((_, i) => i !== index) });
+      }} />
+    </View>
+  );
+
   return (
     <View style={{ gap: space[4] }}>
       {image && (
-        <Image
-          source={{ uri: image }}
-          resizeMode="contain"
-          accessibilityLabel="Зображення чека"
-          style={{ height: 220, width: '100%' }}
-        />
+        <Pressable accessibilityRole="button" accessibilityLabel={photoOpen ? 'Згорнути фото чека' : 'Показати фото чека'}
+          onPress={() => setPhotoOpen(!photoOpen)}
+          style={{ borderRadius: radius.lg, overflow: 'hidden', backgroundColor: c.surfaceDim }}>
+          <Image source={{ uri: image }} resizeMode={photoOpen ? 'contain' : 'cover'} accessibilityLabel="Зображення чека"
+            style={{ height: photoOpen ? 360 : 96, width: '100%' }} />
+        </Pressable>
       )}
       {alert ? (
         <Panel tone="warning">
           <Text style={[type.body, { color: c.onWarningContainer }]}>{alert}</Text>
         </Panel>
       ) : null}
-      <Field
-        label="Магазин або отримувач"
-        value={data.merchant}
-        onChange={(merchant) => change({ merchant })}
-        maxLength={120}
-      />
+      {receipt && euroPreview !== undefined && (
+        <HeroCard style={{ gap: space[1], alignItems: 'center' }}>
+          <Text style={[type.label, { color: c.onInverseSurfaceMuted }]}>Разом до журналу</Text>
+          <Amount inverse text={formatEuros(euroPreview)} />
+          {foreign && rate && <Text style={[type.caption, { color: c.onInverseSurfaceMuted, textAlign: 'center' }]}>
+            {formatMoney(amount ?? 0, data.currency)} за курсом {rate.source === 'historical' ? 'збереженого платежу' : rate.source}
+          </Text>}
+        </HeroCard>
+      )}
       <AmountInput
-        label="Підсумок покупки"
+        label={receipt ? 'Підсумок чека' : 'Сума'}
         value={data.total}
         onChange={(total) => change({ total })}
         currency={data.currency}
@@ -268,139 +311,91 @@ export function PurchaseEditor({
           }}
         />
       )}
-      <DateField value={data.date} max={today} onChange={(date) => change({ date })} />
-      {fixed && (
-        <Text style={s.body}>У виписці: {formatMoney(fixed.originalMinor, fixed.currency)}</Text>
+      {!receipt && euroPreview !== undefined && foreign && (
+        <Text style={[type.label, { color: c.onSurface, textAlign: 'center' }]}>≈ {formatEuros(euroPreview)}</Text>
       )}
-      {mismatchedBank && (
-        <ErrorText
-          text={
-            bankDifference === null
-              ? 'Валюта чека відрізняється від валюти платежу.'
-              : 'Різниця з платежем: ' + formatMoney(Math.abs(bankDifference), data.currency)
-          }
-        />
-      )}
-      {euroPreview !== undefined && (
-        <Panel>
-          <Text style={[type.headline, { color: c.onSurface, fontVariant: ['tabular-nums'] }]}>
-            ≈ {formatEuros(euroPreview)}
-          </Text>
-          {rate && (
-            <Text style={s.body}>
-              1 {data.currency} ≈ {Number(rate.eurPerUnit).toLocaleString('uk-UA', { maximumFractionDigits: 8 })} €.{' '}
-              {rate.source === 'historical'
-                ? 'За збереженою сумою історичного платежу.'
-                : 'Курс ' +
-                  rate.source +
-                  ' на ' +
-                  (rate.quotedAt.length === 10 ? rate.quotedAt : new Date(rate.quotedAt).toLocaleString('uk-UA')) +
-                  '.'}
-            </Text>
-          )}
-        </Panel>
+      {rate && foreign && (
+        <Text style={[s.body, { fontSize: 14, textAlign: 'center' }]}>
+          1 {data.currency} ≈ {Number(rate.eurPerUnit).toLocaleString('uk-UA', { maximumFractionDigits: 8 })} €.{' '}
+          {rate.source === 'historical'
+            ? 'За збереженою сумою історичного платежу.'
+            : 'Курс ' + rate.source + ' на ' +
+              (rate.quotedAt.length === 10 ? rate.quotedAt : new Date(rate.quotedAt).toLocaleString('uk-UA')) + '.'}
+        </Text>
       )}
       {foreign && !sameValue && euroPreview === undefined && !mismatchedBank && (
-        <Text style={s.body}>
+        <Text style={[s.body, { textAlign: 'center' }]}>
           {quoteError || (!online ? 'Курс буде отримано після відновлення мережі.' : 'Підбираємо курс…')}
         </Text>
       )}
-      {!data.lines.length && (
-        <Options
-          label="Категорія"
-          choices={categories}
-          value={data.category}
-          select={(category) => change({ category })}
-          leading={(id) => <CategoryIcon category={id} />}
-        />
+      {fixed && <Text style={[s.body, { textAlign: 'center' }]}>У виписці: {formatMoney(fixed.originalMinor, fixed.currency)}</Text>}
+      {mismatchedBank && (
+        <ErrorText text={bankDifference === null
+          ? 'Валюта чека відрізняється від валюти платежу.'
+          : 'Різниця з платежем: ' + formatMoney(Math.abs(bankDifference), data.currency)} />
       )}
-      {data.lines.map((line, index) => (
-        <Panel key={index} style={{ gap: space[4] }}>
-          <Field
-            label={'Позиція ' + (index + 1)}
-            value={line.name}
-            maxLength={120}
-            onChange={(name) => changeLine(index, { name })}
-          />
-          <Field
-            label="Сума за позицію"
-            value={line.amount}
-            onChange={(amount) => changeLine(index, { amount })}
-            decimal
-          />
-          <Options
-            label="Категорія"
-            choices={categories}
-            value={line.category}
-            select={(category) => changeLine(index, { category })}
-            leading={(id) => <CategoryIcon category={id} />}
-          />
-          <Field
-            label="Кількість, необов’язково"
-            value={line.quantity}
-            onChange={(quantity) => changeLine(index, { quantity, unit: quantity ? line.unit : '' })}
-            decimal
-          />
-          {Boolean(line.quantity) && (
-            <Options
-              label="Одиниця"
-              value={line.unit}
-              choices={units}
-              select={(unit: Unit) => changeLine(index, { unit })}
-            />
-          )}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => change({ lines: data.lines.filter((_, i) => i !== index) })}
-            style={{ minHeight: 48, justifyContent: 'center' }}
-          >
-            <Text style={[type.bodyStrong, { color: c.error }]}>Прибрати позицію</Text>
-          </Pressable>
-        </Panel>
-      ))}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2], alignItems: 'flex-start' }}>
+        <DateField value={data.date} max={today} onChange={(date) => change({ date })} />
+        <View style={{ flexGrow: 1, flexBasis: 200 }}>
+          <TextInput value={data.merchant} onChangeText={(merchant) => change({ merchant })} maxLength={120}
+            accessibilityLabel="Магазин або отримувач" placeholder="Магазин або отримувач"
+            placeholderTextColor={c.onSurfaceMuted}
+            style={[type.label, { minHeight: 48, borderRadius: radius.full, paddingHorizontal: space[4], color: c.onSurface,
+              backgroundColor: c.surface, borderWidth: 1.5, borderColor: c.outlineVariant }]} />
+        </View>
+      </View>
+      {!data.lines.length && <>
+        <CategoryGrid value={data.category} select={(category) =>
+          change({ category, subcategory: category === 'groceries' ? data.subcategory : '' })} />
+        {data.category === 'groceries' && <SubcategoryPicker value={data.subcategory ?? ''}
+          select={(subcategory) => change({ subcategory })} />}
+      </>}
+      {data.lines.length > 0 && <ReceiptPaper
+        title={data.merchant || 'Чек'}
+        meta={/^\d{4}-\d{2}-\d{2}$/.test(data.date) ? displayDate(data.date, false) : undefined}
+        total={lineTotal ? formatMoney(sum, data.currency) : undefined}
+        items={data.lines.map((line, index) => ({
+          key: index,
+          name: (line.name || 'Без назви') + (line.quantity && line.unit ? ', ' + line.quantity.replace('.', ',') + ' ' + units[line.unit] : ''),
+          amount: lineTotal && lineAmounts[index] !== null ? formatMoney(lineAmounts[index]!, data.currency) : line.amount || '—',
+          category: line.category,
+          subcategory: line.subcategory || undefined,
+          selected: openLine === index,
+          onPress: () => setOpenLine(openLine === index ? undefined : index),
+          children: openLine === index ? lineEditor(line, index) : undefined,
+        }))}
+      />}
       {data.lines.length < 80 && (
-        <Action
-          text="Додати позицію"
-          icon="add"
-          variant="secondary"
-          onPress={() => change({ lines: [...data.lines, blankLine()] })}
-        />
+        <Action text={data.lines.length ? 'Додати позицію' : 'Розбити на позиції'} icon="add" variant="secondary"
+          onPress={() => {
+            setOpenLine(data.lines.length);
+            change({ lines: [...data.lines, { ...blankLine(), category: data.category, subcategory: data.subcategory ?? '' }] });
+          }} />
       )}
-      {Boolean(data.lines.length) && /^[A-Z]{3}$/.test(data.currency) && (
-        <Text style={s.body}>Сума позицій: {formatMoney(sum, data.currency)}</Text>
-      )}
-      {!!difference && /^[A-Z]{3}$/.test(data.currency) && (
+      {!!difference && lineTotal && (
         <ErrorText text={'Різниця з підсумком: ' + formatMoney(Math.abs(difference), data.currency)} />
       )}
       {difference > 0 && (orderDiscount || discount) && (
-        <Action
-          text={discount ? 'Скасувати розподіл знижки' : 'Підтвердити розподіл знижки'}
-          variant="secondary"
-          onPress={() => setDiscount(!discount)}
-        />
+        <Action text={discount ? 'Скасувати розподіл знижки' : 'Підтвердити розподіл знижки'} variant="secondary"
+          onPress={() => setDiscount(!discount)} />
       )}
       {discount && difference > 0 && (
-        <Field
-          label="Знижка за весь чек, як надруковано"
-          value={printedDiscount}
-          decimal
-          onChange={setPrintedDiscount}
-        />
+        <Field label="Знижка за весь чек, як надруковано" value={printedDiscount} decimal onChange={setPrintedDiscount} />
       )}
-      <Field label="Нотатка" value={data.note} maxLength={120} onChange={(note) => change({ note })} />
+      <Field label="Нотатка" value={data.note} maxLength={120} onChange={(note) => change({ note })} placeholder="Необовʼязково" />
       {!!problem && <ErrorText text={problem} />}
-      {
-        <Action
-          text={foreign && !rate ? 'Зберегти й отримати курс' : 'Зберегти покупку'}
-          icon="checkmark"
-          disabled={blocked || mismatchedBank}
-          busy={saving || busy}
-          onPress={() => void submit()}
-        />
-      }
+      <Action
+        text={foreign && !rate ? 'Зберегти й отримати курс'
+          : euroPreview !== undefined ? 'Зберегти ' + formatEuros(euroPreview) : 'Зберегти покупку'}
+        icon="checkmark"
+        disabled={blocked || mismatchedBank}
+        busy={saving || busy}
+        onPress={() => void submit()}
+      />
       {onDelete && (
         <Action
           text="Видалити покупку"
+          icon="trash-outline"
           variant="danger"
           disabled={saving}
           onPress={() =>

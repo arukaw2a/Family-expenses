@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Text, TextInput, View } from 'react-native';
 import type { Category, Expense, Family, Operation } from './domain';
-import { displayDate, todayIn } from './domain';
+import { displayDate, knownCategory, knownSubcategory, todayIn } from './domain';
 import { monoSource } from './importDraft';
 import type { MonoAccount, MonoEntry } from './importDraft';
 import { importId, sourceHash } from './importIds';
@@ -12,12 +12,14 @@ import { mergeMonoEntries, monoAccounts, monoEntries } from './importServices';
 import { monoTokenKey } from './api';
 import { QuotaStatus } from './receiptScan';
 import type { Scan } from './receiptScan';
+import type { Template } from './AddSheet';
 import { asOperation, editorFromDraft, editorFromExpense, PurchaseEditor } from './PurchaseEditor';
 import type { EditorData, EditorResult } from './PurchaseEditor';
 import { dateAt, fractionDigits, formatMoney, moneyText, parseMinor, paymentCandidates } from './purchase';
 import type { PurchaseDraft } from './purchase';
 import { isoCode } from './exchange';
-import { Action, ErrorText, ListItem, Sheet, space, useShared } from './ui';
+import { Action, Art, ErrorText, ListItem, Panel, Sheet, space, type, useShared, usePalette } from './ui';
+import { sourceArt } from './icons';
 
 export type ImportMode = 'photo' | 'mono' | 'manual';
 function Credential({
@@ -117,6 +119,7 @@ export function ImportSheet({
   expenses,
   initialMode,
   initialCategory,
+  template,
   focusAmount,
   editing,
   pendingDraft,
@@ -135,6 +138,7 @@ export function ImportSheet({
   expenses: Expense[];
   initialMode?: ImportMode;
   initialCategory?: Category;
+  template?: Template;
   focusAmount?: boolean;
   editing?: Expense;
   pendingDraft?: PurchaseDraft;
@@ -147,6 +151,7 @@ export function ImportSheet({
   discardDraft: (draft: PurchaseDraft) => Promise<void>;
 }) {
   const shared = useShared();
+  const c = usePalette();
   const today = todayIn(family.timeZone);
   const [mode, setMode] = useState(initialMode);
   const [token, setToken] = useState('');
@@ -182,10 +187,11 @@ export function ImportSheet({
         : {
             id: randomUUID(),
             date: today,
-            merchant: '',
+            merchant: template?.merchant ?? '',
             currency: 'EUR',
             total: '',
-            category: initialCategory ?? 'other',
+            category: template?.category ?? initialCategory ?? 'other',
+            subcategory: template?.subcategory ?? '',
             note: '',
             lines: [],
           },
@@ -273,7 +279,8 @@ export function ImportSheet({
       lines: receipt.items.map((item) => ({
         name: item.name ?? '',
         amount: item.amount ?? '',
-        category: item.category,
+        category: knownCategory(item.category),
+        subcategory: item.category === 'groceries' ? (knownSubcategory(item.subcategory) ?? '') : '',
         quantity: item.quantity ?? '',
         unit: item.unit ?? '',
       })),
@@ -406,9 +413,9 @@ export function ImportSheet({
     (mode === 'mono' ? bankForm : undefined) ??
     (mode === 'manual' || editing || pendingDraft ? manual : undefined);
   const title = review
-    ? 'Перевірка чека'
+    ? 'Перевіримо чек'
     : visible
-      ? 'Покупка'
+      ? editing || pendingDraft || existingBank ? 'Покупка' : 'Нова покупка'
       : mode === 'photo'
         ? 'Сканувати чек'
         : mode === 'mono'
@@ -433,8 +440,16 @@ export function ImportSheet({
             !targetBank &&
             !bankForm?.payment &&
             (candidates.length > 0 || expenses.some((row) => row.purchase?.monoKey && !row.purchase?.photoKey)) && (
-              <View style={{ gap: space[2] }}>
-                <Text style={shared.body}>Можливі збіги у виписці</Text>
+              <Panel tone="sage" style={{ gap: space[2] }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
+                  <Art source={sourceArt.statement} size={56} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[type.bodyStrong, { color: c.onSecondaryContainer }]}>
+                      {candidates.length ? 'Знайшли схоже списання в monobank' : 'Привʼязати до списання monobank?'}
+                    </Text>
+                    <Text style={[type.caption, { color: c.onSecondaryContainer }]}>Тоді покупка не задвоїться в журналі.</Text>
+                  </View>
+                </View>
                 {suggested.slice(0, 30).map((row) => (
                   <ListItem
                     key={row.id}
@@ -455,7 +470,7 @@ export function ImportSheet({
                   text={allPayments ? 'Лише рекомендовані платежі' : 'Обрати інший платіж'}
                   onPress={() => setAllPayments(!allPayments)}
                 />
-              </View>
+              </Panel>
             )}
           {review && bankForm && receiptData && !targetBank && initialMode !== 'mono' && !entries && (
             <Action
@@ -526,6 +541,12 @@ export function ImportSheet({
         </>
       ) : mode === 'photo' ? (
         <>
+          <View style={{ alignItems: 'center', gap: space[2], paddingVertical: space[2] }}>
+            <Art source={sourceArt.receipt} size={120} />
+            <Text style={[type.body, { color: c.onSurfaceMuted, textAlign: 'center' }]}>
+              Сфотографуйте чек цілком. Розпізнаємо позиції, категорії й підкатегорії.
+            </Text>
+          </View>
           <QuotaStatus scanner={scanner} />
           {bankForm && (
             <Text style={shared.body}>
@@ -628,7 +649,12 @@ export function ImportSheet({
           </>
         ) : (
           <>
-            <Text style={shared.body}>Телефон завантажує виписку безпосередньо з monobank.</Text>
+            <View style={{ alignItems: 'center', gap: space[2], paddingVertical: space[2] }}>
+              <Art source={sourceArt.statement} size={120} />
+              <Text style={[type.body, { color: c.onSurfaceMuted, textAlign: 'center' }]}>
+                Телефон завантажує виписку безпосередньо з monobank.
+              </Text>
+            </View>
             <Credential account={account} value={token} onChange={setToken} busy={busy} />
             <Action
               text="Завантажити рахунки"

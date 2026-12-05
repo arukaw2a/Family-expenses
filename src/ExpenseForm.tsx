@@ -2,11 +2,11 @@ import { randomUUID } from 'expo-crypto';
 import { useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
-import { categories, MAX_NOTE_LENGTH, parseEuros, units } from './domain';
+import { MAX_NOTE_LENGTH, parseEuros, units } from './domain';
 import type { Category, Expense, Operation, Unit } from './domain';
 import { readMeasure } from './importDraft';
-import { AmountInput, DateField, Field, Options } from './ImportFields';
-import { Action, CategoryIcon, ErrorText, Icon, Sheet, space, useShared, usePalette } from './ui';
+import { AmountInput, CategoryGrid, DateField, Field, Options } from './ImportFields';
+import { Action, ErrorText, Icon, Sheet, space, useShared, usePalette } from './ui';
 
 export function ExpenseForm({
   expense, today, initialCategory, focusAmount, onSave, onClose,
@@ -76,10 +76,7 @@ export function ExpenseForm({
       inputRef={amountInput} value={amount} currency="EUR" error={amountError}
       onChange={(next) => { setAmount(next); setAmountError(''); }}
     />
-    <Options
-      label="Категорія" choices={categories} value={category ?? ''} select={setCategory}
-      leading={(id) => <CategoryIcon category={id} />}
-    />
+    <CategoryGrid value={category ?? ''} select={setCategory} />
     <DateField value={spentOn} max={today} onChange={setSpentOn} />
     <Field label="Нотатка" value={note} onChange={setNote} maxLength={MAX_NOTE_LENGTH} placeholder="Необов’язково" />
 

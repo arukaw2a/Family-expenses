@@ -1,316 +1,52 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { BackHandler, FlatList, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import type { ReactNode } from 'react';
+import { BackHandler, Platform, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ScreenStack, ScreenStackItem, ScreenStackHeaderSearchBarView, SearchBar } from 'react-native-screens';
-import { Tabs } from 'react-native-screens/src/components/tabs';
 import {
-  adjacentOffsets,
-  availableOffsets,
-  categories,
-  dateRange,
-  focusMonth,
-  displayDate,
-  displayPeriod,
-  formatEuros,
-  monthlyBudget,
-  offsetForDate,
-  summarizePeriod,
-  todayIn,
+  adjacentOffsets, availableOffsets, dateRange, displayDate, displayPeriod, focusMonth, formatEuros, monthlyBudget,
+  monthlyTotals, offsetForDate, summarizePeriod, todayIn,
 } from './domain';
 import type { Category, Expense, Family, Operation, Period } from './domain';
-import { ImportSheet } from './ImportSheet';
-import type { ImportMode } from './ImportSheet';
+import { AddSheet, recentTemplates } from './AddSheet';
+import type { Template } from './AddSheet';
+import { BudgetTab } from './BudgetTab';
+import type { BudgetView } from './BudgetTab';
 import { BudgetForm } from './BudgetForm';
 import { ExpenseForm } from './ExpenseForm';
+import { ImportSheet } from './ImportSheet';
+import type { ImportMode } from './ImportSheet';
+import { JournalTab } from './JournalTab';
+import type { HistoryRow } from './JournalTab';
 import type { LocalStore } from './localStore';
-import type { QuickExpense } from './quickExpense';
-import { measureText, searchPurchases, formatMoney } from './purchase';
+import { FamilyTab, SearchTab } from './OtherTabs';
+import { formatMoney, measureText, searchPurchases } from './purchase';
 import type { PurchaseDraft } from './purchase';
-import {
-  Action,
-  CategoryIcon,
-  Chip,
-  FAB,
-  Icon,
-  IconAction,
-  ListItem,
-  Loading,
-  NavigationBar,
-  Panel,
-  ProgressBar,
-  Sheet,
-  Snackbar,
-  size,
-  space,
-  type,
-  usePalette,
-} from './ui';
-import type { IconName, NavItem } from './ui';
+import type { QuickExpense } from './quickExpense';
+import { ReceiptPaper } from './Receipt';
+import { useReceiptScan } from './receiptScan';
+import { Action, Amount, Loading, Sheet, Snackbar, TabBar, space, type, usePalette } from './ui';
+import type { NavItem } from './ui';
 import { useJournal } from './useJournal';
-import { QuotaStatus, useReceiptScan } from './receiptScan';
-import { Options } from './ImportFields';
 
-const periods: Record<Period, string> = { day: 'День', week: 'Тиждень', month: 'Місяць' };
-const tabLabels = { journal: 'Журнал', search: 'Пошук', budget: 'Бюджет', family: 'Сім’я' } as const;
-type Tab = keyof typeof tabLabels;
-const tabs: Tab[] = ['journal', 'search', 'budget', 'family'];
-const nativeIcons = {
-  journal: 'list.bullet.rectangle',
-  search: 'magnifyingglass',
-  budget: 'chart.pie',
-  family: 'person.2',
-};
-const icons: Record<Tab, [IconName, IconName]> = {
-  journal: ['list-outline', 'list'],
-  search: ['search-outline', 'search'],
-  budget: ['pie-chart-outline', 'pie-chart'],
-  family: ['people-outline', 'people'],
-};
-const navItems: NavItem<Tab>[] = tabs.map((key) => ({
-  key,
-  label: tabLabels[key],
-  icon: icons[key][0],
-  selectedIcon: icons[key][1],
-}));
-
-function ScreenTitle({ title }: { title: string }) {
-  const palette = usePalette();
-  return (
-    <Text accessibilityRole="header" style={[type.display, { color: palette.onSurface, marginBottom: space[1] }]}>
-      {title}
-    </Text>
-  );
-}
-function Note({ children }: { children: ReactNode }) {
-  const palette = usePalette();
-  return <Text style={[type.body, { color: palette.onSurfaceMuted, flexShrink: 1 }]}>{children}</Text>;
-}
-function SectionTitle({ children }: { children: ReactNode }) {
-  const palette = usePalette();
-  return (
-    <Text accessibilityRole="header" style={[type.title, { color: palette.onSurface }]}>
-      {children}
-    </Text>
-  );
-}
-function Price({ cents }: { cents: number }) {
-  const palette = usePalette();
-  return (
-    <Text
-      style={[type.amountHero, { color: palette.onSurface }]}
-      adjustsFontSizeToFit
-      minimumFontScale={0.55}
-      numberOfLines={1}
-    >
-      {formatEuros(cents)}
-    </Text>
-  );
-}
-function Navigation({
-  tab,
-  select,
-  content,
-  query,
-  detail,
-  detailTitle,
-  detailTab,
-  dismissDetail,
-  overlay,
-}: {
-  tab: Tab;
-  select: (tab: Tab) => void;
-  content: (tab: Tab) => ReactNode;
-  query: (s: string) => void;
-  detail?: ReactNode;
-  detailTitle: string;
-  detailTab: Tab;
-  dismissDetail: () => void;
-  overlay?: ReactNode;
-}) {
-  const palette = usePalette();
-  const [provenance, setProvenance] = useState(0);
-  useEffect(() => {
-    if (Platform.OS !== 'android' || tab === 'journal') return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      select('journal');
-      return true;
-    });
-    return () => subscription.remove();
-  }, [tab, select]);
-  if (Platform.OS === 'ios')
-    return (
-      <View style={{ flex: 1, backgroundColor: palette.background }}>
-        <Tabs.Host
-          navStateRequest={{ selectedScreenKey: tab, baseProvenance: provenance }}
-          ios={{ tabBarTintColor: palette.primary, tabBarMinimizeBehavior: 'never' }}
-          onTabSelected={({ nativeEvent }) => {
-            setProvenance(nativeEvent.provenance);
-            select(nativeEvent.selectedScreenKey as Tab);
-          }}
-        >
-          {tabs.map((name) => (
-            <Tabs.Screen
-              key={name}
-              screenKey={name}
-              title={tabLabels[name]}
-              ios={{ icon: { type: 'sfSymbol', name: nativeIcons[name] } }}
-            >
-              <ScreenStack style={{ flex: 1 }}>
-                <ScreenStackItem
-                  screenId={name}
-                  activityState={2}
-                  style={{ flex: 1 }}
-                  contentStyle={{ backgroundColor: palette.background }}
-                  headerConfig={{
-                    title: tabLabels[name],
-                    largeTitle: true,
-                    backgroundColor: palette.background,
-                    color: palette.primary,
-                    titleColor: palette.onSurface,
-                    largeTitleColor: palette.onSurface,
-                    hideShadow: true,
-                    children:
-                      name === 'search' ? (
-                        <ScreenStackHeaderSearchBarView>
-                          <SearchBar
-                            placeholder="Товар, магазин або нотатка"
-                            hideWhenScrolling={false}
-                            onCancelButtonPress={() => query('')}
-                            onChangeText={(event) => query(event.nativeEvent.text)}
-                          />
-                        </ScreenStackHeaderSearchBarView>
-                      ) : undefined,
-                  }}
-                >
-                  {content(name)}
-                </ScreenStackItem>
-                {detail && detailTab === name && (
-                  <ScreenStackItem
-                    screenId={name + '-purchase'}
-                    activityState={2}
-                    style={{ flex: 1 }}
-                    contentStyle={{ backgroundColor: palette.background }}
-                    gestureEnabled
-                    onDismissed={dismissDetail}
-                    headerConfig={{
-                      title: detailTitle,
-                      backgroundColor: palette.background,
-                      color: palette.primary,
-                      titleColor: palette.onSurface,
-                      hideShadow: true,
-                      backTitle: tabLabels[name],
-                    }}
-                  >
-                    <ScrollView
-                      contentInsetAdjustmentBehavior="automatic"
-                      contentContainerStyle={{ padding: 20, gap: 14 }}
-                    >
-                      {detail}
-                    </ScrollView>
-                  </ScreenStackItem>
-                )}
-              </ScreenStack>
-            </Tabs.Screen>
-          ))}
-        </Tabs.Host>
-      </View>
-    );
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }}>
-      <View style={{ flex: 1 }}>
-        {content(tab)}
-        {overlay}
-      </View>
-      <NavigationBar items={navItems} value={tab} onSelect={select} />
-    </SafeAreaView>
-  );
-}
-
-type HistoryRow = { main: Expense; linked: Expense[] };
-function history(expenses: Expense[]): HistoryRow[] {
-  const grouped = new Map<string, HistoryRow>();
-  for (const main of expenses) {
-    const key = !main.purchase && main.legacyGroup ? main.legacyGroup + '/' + main.spentOn : main.id;
-    const group = grouped.get(key);
-    if (group) group.linked.push(main);
-    else grouped.set(key, { main, linked: [main] });
-  }
-  return [...grouped.values()];
-}
-function JournalRow({ group, open }: { group: HistoryRow; open: () => void }) {
-  const palette = usePalette();
-  const { main, linked } = group;
-  const title = main.purchase?.merchant || main.note || categories[main.category];
-  const count = main.purchase?.lines.length || (linked.length > 1 ? linked.length : 0);
-  const total = formatEuros(linked.reduce((sum, row) => sum + row.amountCents, 0));
-  const meta = count ? `Позицій: ${count}` : categories[main.category];
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[title, total, meta, main.pending ? 'поки лише у вас' : ''].filter(Boolean).join(', ')}
-      onPress={open}
-      android_ripple={{ color: palette.outlineVariant }}
-      style={{
-        flexDirection: 'row',
-        gap: space[3],
-        alignItems: 'center',
-        minHeight: 64,
-        borderBottomWidth: 1,
-        borderColor: palette.outlineVariant,
-        paddingVertical: space[3],
-      }}
-    >
-      <CategoryIcon category={main.purchase?.lines[0]?.category ?? main.category} />
-      <View style={{ flex: 1, gap: space[1] }}>
-        <Text style={[type.bodyStrong, { color: palette.onSurface }]} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], flexWrap: 'wrap' }}>
-          <Text style={[type.caption, { color: palette.onSurfaceMuted }]}>{meta}</Text>
-          {main.pending && (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space[1],
-                paddingHorizontal: space[2],
-                paddingVertical: 1,
-                borderRadius: 8,
-                backgroundColor: palette.warningContainer,
-              }}
-            >
-              <Icon name="cloud-offline-outline" size={16} tint={palette.onWarningContainer} />
-              <Text style={[type.caption, { fontWeight: '600', color: palette.onWarningContainer }]}>
-                Поки лише у вас
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-      <Text style={[type.amountRow, { color: palette.onSurface, textAlign: 'right', maxWidth: '40%' }]}>{total}</Text>
-    </Pressable>
-  );
-}
+type Tab = 'journal' | 'budget' | 'search' | 'family';
+const navItems: NavItem<Tab>[] = [
+  { key: 'journal', label: 'Журнал', icon: 'list-outline', selectedIcon: 'list' },
+  { key: 'budget', label: 'Бюджет', icon: 'pie-chart-outline', selectedIcon: 'pie-chart' },
+  { key: 'search', label: 'Пошук', icon: 'search-outline', selectedIcon: 'search' },
+  { key: 'family', label: 'Родина', icon: 'people-outline', selectedIcon: 'people' },
+];
 
 type OpenEditor = {
   mode?: ImportMode;
   editing?: Expense;
   category?: Category;
+  template?: Template;
   focusAmount?: boolean;
   draft?: PurchaseDraft;
   bank?: Expense;
 };
+
 export function Journal({
-  store,
-  account,
-  family,
-  online,
-  foreground,
-  authenticated,
-  openFamily,
-  quickExpense,
-  consumeQuickExpense,
+  store, account, family, online, foreground, authenticated, openFamily, quickExpense, consumeQuickExpense,
 }: {
   store: LocalStore;
   account: string;
@@ -327,16 +63,15 @@ export function Journal({
   const [period, setPeriod] = useState<Period>('month');
   const [offset, setOffset] = useState(0);
   const [category, setCategory] = useState<Category | null>(null);
-  const [showCategories, setShowCategories] = useState(false);
   const [notice, setNotice] = useState<{ text: string; editId?: string; at: number }>();
-  const [fabExtended, setFabExtended] = useState(true);
-
   const [today, setToday] = useState(() => todayIn(family.timeZone));
+  const [adding, setAdding] = useState(false);
   const [editor, setEditor] = useState<OpenEditor>();
   const [legacy, setLegacy] = useState<Expense>();
   const [detail, setDetail] = useState<HistoryRow>();
-  const [detailTab, setDetailTab] = useState<Tab>('journal');
   const [budgetForm, setBudgetForm] = useState(false);
+  const [budgetView, setBudgetView] = useState<BudgetView>('month');
+  const [yearOffset, setYearOffset] = useState(0);
   const [query, setQuery] = useState('');
   const [searchCategory, setSearchCategory] = useState<Category | null>(null);
   const [searchRange, setSearchRange] = useState<'all' | 'month'>('all');
@@ -353,35 +88,40 @@ export function Journal({
     );
     return () => clearTimeout(timeout);
   }, [notice]);
+
+  const dates = useMemo(() => journal.expenses.map((row) => row.spentOn), [journal.expenses]);
   const range = dateRange(today, period, offset);
   const summary = summarizePeriod(journal.expenses, range);
-  const month = focusMonth(today, period, offset);
   const available = useMemo(
-    () => availableOffsets(today, period, family.createdOn, journal.expenses.map((row) => row.spentOn)),
-    [today, period, family.createdOn, journal.expenses],
+    () => availableOffsets(today, period, family.createdOn, dates), [today, period, family.createdOn, dates],
   );
   const { previous, next } = adjacentOffsets(available, offset);
+
+  // The budget month follows the journal: the shown month, or the month of the shown day or week.
+  const month = focusMonth(today, period, offset);
   const monthSummary = summarizePeriod(journal.expenses, month);
   const budget = monthlyBudget(journal.budgetRules, month.start);
-  const filtered = history(summary.items).filter(
-    (group) =>
-      !category ||
-      group.linked.some((row) =>
-        row.purchase?.lines.length
-          ? row.purchase.lines.some((line) => line.category === category)
-          : row.category === category,
-      ),
+  const monthOffsets = useMemo(
+    () => availableOffsets(today, 'month', family.createdOn, dates), [today, family.createdOn, dates],
   );
+  const monthNeighbours = adjacentOffsets(monthOffsets, offsetForDate(today, 'month', month.start));
+  const yearOffsets = useMemo(
+    () => availableOffsets(today, 'year', family.createdOn, dates), [today, family.createdOn, dates],
+  );
+  const yearNeighbours = adjacentOffsets(yearOffsets, yearOffset);
+  const yearRange = dateRange(today, 'year', yearOffset);
+  const yearSummary = summarizePeriod(journal.expenses, yearRange);
+  const yearMonths = useMemo(() => monthlyTotals(journal.expenses, yearRange.start), [journal.expenses, yearRange.start]);
+  const thisYear = yearRange.start.slice(0, 4) === today.slice(0, 4);
+  const yearBudget = monthlyBudget(journal.budgetRules, thisYear ? dateRange(today, 'month').start : yearRange.start.slice(0, 4) + '-12-01');
+  const shownMonths = period === 'year' ? monthlyTotals(summary.items, range.start).filter((value) => value > 0).length : 0;
+
   const results = useMemo(
-    () =>
-      searchPurchases(
-        journal.expenses,
-        needle,
-        searchCategory,
-        searchRange === 'month' ? dateRange(today, 'month').start : null,
-      ),
+    () => searchPurchases(journal.expenses, needle, searchCategory,
+      searchRange === 'month' ? dateRange(today, 'month').start : null),
     [journal.expenses, needle, searchCategory, searchRange, today],
   );
+  const templates = useMemo(() => recentTemplates(journal.expenses), [journal.expenses]);
 
   useEffect(() => {
     if (!foreground) return;
@@ -391,31 +131,21 @@ export function Journal({
     return () => clearInterval(timer);
   }, [foreground, family.timeZone]);
   useEffect(() => {
-    if (
-      quickExpense &&
-      foreground &&
-      journal.ready &&
-      !journal.localError &&
-      !editor &&
-      !legacy &&
-      !detail &&
-      !budgetForm
-    ) {
+    if (quickExpense && foreground && journal.ready && !journal.localError && !editor && !legacy && !detail && !budgetForm) {
       consumeQuickExpense(quickExpense);
       setTab('journal');
+      setAdding(false);
       setEditor({ mode: 'manual', category: quickExpense.category, focusAmount: true });
     }
-  }, [
-    quickExpense,
-    foreground,
-    journal.ready,
-    journal.localError,
-    editor,
-    legacy,
-    detail,
-    budgetForm,
-    consumeQuickExpense,
-  ]);
+  }, [quickExpense, foreground, journal.ready, journal.localError, editor, legacy, detail, budgetForm, consumeQuickExpense]);
+  useEffect(() => {
+    if (Platform.OS !== 'android' || tab === 'journal') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setTab('journal');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [tab]);
 
   function toDate(date: string) {
     setTab('journal');
@@ -430,537 +160,151 @@ export function Journal({
     else if (op.kind === 'update') setNotice({ text: 'Зміни збережено', at });
     else setNotice({ text: 'Покупку видалено', at });
   }
-  const screenStyle = { flex: 1, backgroundColor: palette.background };
-  const page = {
-    paddingHorizontal: space[5],
-    paddingTop: Platform.OS === 'ios' ? space[2] : space[6],
-    paddingBottom: space[6],
-    gap: space[4],
-    width: '100%' as const,
-    maxWidth: 650,
-    alignSelf: 'center' as const,
-  };
-  const title = (name: Tab) => Platform.OS !== 'ios' && <ScreenTitle title={tabLabels[name]} />;
-  function dateControl() {
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }}>
-        <IconAction
-          name="chevron-back"
-          label="Попередній період"
-          disabled={previous === undefined}
-          onPress={() => previous !== undefined && setOffset(previous)}
-        />
-        <Text style={[type.bodyStrong, { color: palette.onSurface, flex: 1, textAlign: 'center' }]}>
-          {displayPeriod(range, period)}
-        </Text>
-        <IconAction
-          name="chevron-forward"
-          label="Наступний період"
-          disabled={next === undefined}
-          onPress={() => next !== undefined && setOffset(next)}
-        />
-      </View>
-    );
+  function showMonth(start: string, filter: Category | null = null) {
+    setPeriod('month');
+    setOffset(offsetForDate(today, 'month', start));
+    setCategory(filter);
+    setTab('journal');
   }
-  function content(name: Tab) {
-    if (journal.localError)
-      return (
-        <View style={page}>
-          <Note>Не вдалося відкрити журнал на цьому телефоні.</Note>
-          <Action text="Спробувати ще раз" onPress={() => void journal.reload()} />
-        </View>
-      );
+
+  const synced = online && authenticated && !journal.syncError && !journal.pendingCount;
+  const statusText = !online ? 'Без мережі' : !authenticated ? 'Увійдіть для синхронізації'
+    : journal.syncError ? 'Синхронізація тимчасово недоступна'
+      : journal.pendingCount ? `Змін очікує: ${journal.pendingCount}` : 'Дані синхронізовано';
+  const bottomInset = space[2];
+
+  function content() {
+    if (journal.localError) return <View style={{ padding: space[5], gap: space[4] }}>
+      <Text style={[type.body, { color: palette.onSurfaceMuted }]}>Не вдалося відкрити журнал на цьому телефоні.</Text>
+      <Action text="Спробувати ще раз" onPress={() => void journal.reload()} />
+    </View>;
     if (!journal.ready) return <Loading />;
-    if (name === 'journal')
-      return (
-        <View style={{ flex: 1 }}>
-          <FlatList
-            style={screenStyle}
-            data={filtered}
-            keyExtractor={(item) => item.main.id}
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={[page, Platform.OS !== 'ios' && { paddingBottom: space[8] + size.fab }]}
-            scrollEventThrottle={100}
-            onScroll={(event) => {
-              const extended = event.nativeEvent.contentOffset.y < 120;
-              if (extended !== fabExtended) setFabExtended(extended);
-            }}
-            ListHeaderComponent={
-              <View style={{ gap: space[4] }}>
-                {title('journal')}
-                <Options
-                  label=""
-                  choices={periods}
-                  value={period}
-                  select={(next) => {
-                    setPeriod(next);
-                    setOffset(0);
-                    setCategory(null);
-                  }}
-                />
-                {dateControl()}
-                <Panel tone="accent">
-                  <Note>Витрачено за період</Note>
-                  <Price cents={summary.cents} />
-                  {!!journal.drafts.length && <Note>Очікує на курс або перевірку: {journal.drafts.length}</Note>}
-                </Panel>
-                {Platform.OS === 'ios' && <Action text="Додати покупку" icon="add" onPress={() => setEditor({})} />}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: showCategories }}
-                  onPress={() => {
-                    setShowCategories(!showCategories);
-                    if (showCategories) setCategory(null);
-                  }}
-                  style={{
-                    minHeight: size.targetMin,
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <SectionTitle>За категоріями</SectionTitle>
-                  <Icon size={size.iconSmall} name={showCategories ? 'chevron-up' : 'chevron-down'} />
-                </Pressable>
-                {showCategories && (
-                  <Panel>
-                    {(Object.keys(categories) as Category[])
-                      .sort((a, b) => summary.byCategory[b] - summary.byCategory[a])
-                      .map((key) => (
-                        <Pressable
-                          key={key}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: category === key }}
-                          onPress={() => setCategory(key)}
-                          style={{ minHeight: 56, flexDirection: 'row', gap: space[3], alignItems: 'center' }}
-                        >
-                          <CategoryIcon category={key} />
-                          <Text style={[type.bodyStrong, { color: palette.onSurface, flex: 1 }]}>{categories[key]}</Text>
-                          <Text style={[type.amountRow, { color: palette.onSurface }]}>
-                            {formatEuros(summary.byCategory[key])}
-                          </Text>
-                          {category === key && <Icon name="checkmark" size={size.iconSmall} tint={palette.primary} />}
-                        </Pressable>
-                      ))}
-                  </Panel>
-                )}
-  
-                {journal.conflict && (
-                  <Panel>
-                    <Note>{journal.conflict}</Note>
-                    <Action text="Зрозуміло" variant="secondary" onPress={journal.clearConflict} />
-                  </Panel>
-                )}
-                {category && (
-                  <View style={{ flexDirection: 'row' }}>
-                    <Chip
-                      role="button"
-                      selected
-                      label={categories[category]}
-                      trailing="close"
-                      accessibilityLabel={'Прибрати фільтр: ' + categories[category]}
-                      onPress={() => setCategory(null)}
-                    />
-                  </View>
-                )}
-                {journal.drafts.map((draft) => (
-                  <ListItem
-                    key={draft.id}
-                    tone="warning"
-                    leading={<Icon name="time-outline" tint={palette.onWarningContainer} />}
-                    title={draft.order.merchant || 'Покупка без назви'}
-                    meta={draft.problem ? 'Потрібна перевірка' : 'Очікує на курс'}
-                    value={formatMoney(draft.order.originalMinor, draft.order.currency)}
-                    onPress={() => setEditor({ mode: 'manual', draft })}
-                  />
-                ))}
-                {!online && <Note>Без мережі. Показано збережені покупки.</Note>}
-              </View>
-            }
-            renderItem={({ item, index }) => (
-              <View>
-                {(index === 0 || filtered[index - 1].main.spentOn !== item.main.spentOn) && (
-                  <Text style={[type.label, { color: palette.onSurfaceMuted, marginTop: space[4] }]}>
-                    {item.main.spentOn === today ? 'Сьогодні' : displayDate(item.main.spentOn, false)}
-                  </Text>
-                )}
-                <JournalRow
-                  group={item}
-                  open={() => {
-                    setDetailTab('journal');
-                    setDetail(item);
-                  }}
-                />
-              </View>
-            )}
-            ListEmptyComponent={
-              <Panel>
-                <Note>За цей період покупок немає.</Note>
-              </Panel>
-            }
-          />
-          {Platform.OS !== 'ios' && (
-            <FAB
-              label="Додати покупку"
-              icon="add"
-              extended={fabExtended}
-              onPress={() => setEditor({})}
-              style={{ bottom: space[4] }}
-            />
-          )}
-        </View>
-      );
-    if (name === 'search')
-      return (
-        <FlatList
-          style={screenStyle}
-          data={results}
-          keyExtractor={(item) => item.row.id}
-          keyboardShouldPersistTaps="handled"
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={page}
-          ListHeaderComponent={
-            <View style={{ gap: space[4] }}>
-              {title('search')}
-              {Platform.OS !== 'ios' && (
-                <TextInput
-                  value={query}
-                  onChangeText={setQuery}
-                  accessibilityLabel="Пошук покупок"
-                  placeholder="Товар, магазин або нотатка"
-                  placeholderTextColor={palette.onSurfaceMuted}
-                  style={[
-                    type.body,
-                    {
-                      paddingHorizontal: space[4],
-                      minHeight: size.control,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      borderColor: palette.outline,
-                      backgroundColor: palette.surface,
-                      color: palette.onSurface,
-                    },
-                  ]}
-                />
-              )}
-              <Options
-                label="Період"
-                choices={{ all: 'Увесь час', month: 'Цей місяць' }}
-                value={searchRange}
-                select={setSearchRange}
-              />
-              <Options
-                label="Категорія"
-                choices={{ all: 'Усі', ...categories }}
-                value={searchCategory ?? 'all'}
-                select={(value) => setSearchCategory(value === 'all' ? null : value)}
-              />
-            </View>
-          }
-          renderItem={({ item }) => (
-            <Panel>
-              <JournalRow
-                group={{ main: item.row, linked: [item.row] }}
-                open={() => {
-                  setDetailTab('search');
-                  setDetail({ main: item.row, linked: [item.row] });
-                }}
-              />
-              <Note>{displayDate(item.row.spentOn, false)}</Note>
-              {item.lines.map((line, i) => (
-                <View key={i} style={{ flexDirection: 'row', gap: space[3], alignItems: 'baseline' }}>
-                  <Text style={[type.body, { flex: 1, color: palette.onSurface }]}>
-                    {line.name}
-                    {line.measure ? ', ' + measureText(line.measure) : ''}
-                  </Text>
-                  <Text style={[type.amountRow, { color: palette.onSurface }]}>{formatEuros(line.euroCents)}</Text>
-                </View>
-              ))}
-            </Panel>
-          )}
-          ListEmptyComponent={
-            <Panel>
-              <Note>Нічого не знайдено.</Note>
-            </Panel>
-          }
-        />
-      );
-    if (name === 'budget') {
-      const remaining = budget === null ? null : budget - monthSummary.cents;
-      const used = budget ? Math.min(1, monthSummary.cents / budget) : 0;
-      return (
-        <ScrollView style={screenStyle} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={page}>
-          {title('budget')}
-          <Panel tone="accent">
-            <Note>{displayPeriod(month, 'month')}</Note>
-            <Note>
-              {remaining === null
-                ? 'Витрачено за місяць'
-                : remaining < 0
-                  ? 'Понад орієнтир'
-                  : 'Залишилося до орієнтира'}
-            </Note>
-            <Price cents={remaining === null ? monthSummary.cents : Math.abs(remaining)} />
-            {budget !== null && remaining !== null && (
-              <>
-                <ProgressBar
-                  value={used}
-                  over={remaining < 0}
-                  label={`Витрачено ${formatEuros(monthSummary.cents)} з ${formatEuros(budget)}`}
-                />
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space[3], flexWrap: 'wrap' }}>
-                  {remaining < 0 ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[1] }}>
-                      <Icon name="alert-circle-outline" size={size.iconSmall} tint={palette.error} />
-                      <Text style={[type.label, { color: palette.error }]}>
-                        Понад орієнтир на {formatEuros(-remaining)}
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text style={[type.label, { fontWeight: '400', color: palette.onSurface, fontVariant: ['tabular-nums'] }]}>
-                      {formatEuros(monthSummary.cents)} з {formatEuros(budget)}
-                    </Text>
-                  )}
-                  <Text style={[type.label, { fontWeight: '400', color: palette.onSurfaceMuted, fontVariant: ['tabular-nums'] }]}>
-                    {remaining < 0 ? `${formatEuros(monthSummary.cents)} з ${formatEuros(budget)}` : `${Math.round(used * 100)}%`}
-                  </Text>
-                </View>
-              </>
-            )}
-          </Panel>
-          {month.start === dateRange(today, 'month').start && (
-            <Action
-              text={budget === null ? 'Задати орієнтир' : 'Змінити орієнтир'}
-              variant="secondary"
-              onPress={() => setBudgetForm(true)}
-            />
-          )}
-          <SectionTitle>За категоріями</SectionTitle>
-          <Panel style={{ gap: 0, paddingVertical: space[2] }}>
-            {(Object.keys(categories) as Category[])
-              .sort((a, b) => monthSummary.byCategory[b] - monthSummary.byCategory[a])
-              .map((key) => (
-                <Pressable
-                  key={key}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setPeriod('month');
-                    setOffset(offsetForDate(today, 'month', month.start));
-                    setCategory(key);
-                    setTab('journal');
-                  }}
-                  style={{ minHeight: 56, flexDirection: 'row', gap: space[3], alignItems: 'center' }}
-                >
-                  <CategoryIcon category={key} />
-                  <Text style={[type.bodyStrong, { color: palette.onSurface, flex: 1 }]}>{categories[key]}</Text>
-                  <Text style={[type.amountRow, { color: palette.onSurface }]}>
-                    {formatEuros(monthSummary.byCategory[key])}
-                  </Text>
-                  <Icon name="chevron-forward" size={size.iconSmall} />
-                </Pressable>
-              ))}
-          </Panel>
-        </ScrollView>
-      );
-    }
-    const synced = online && authenticated && !journal.syncError && !journal.pendingCount;
-    return (
-      <ScrollView style={screenStyle} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={page}>
-        {title('family')}
-        <Panel style={{ gap: space[3] }}>
-          <SectionTitle>Спільний журнал</SectionTitle>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-            <Icon
-              name={synced ? 'checkmark-circle-outline' : journal.syncError ? 'alert-circle-outline' : 'cloud-offline-outline'}
-              size={size.iconSmall}
-              tint={synced ? palette.primary : journal.syncError ? palette.error : palette.onSurfaceMuted}
-            />
-            <Note>
-              {!online
-                ? 'Без мережі'
-                : !authenticated
-                  ? 'Увійдіть для синхронізації'
-                  : journal.syncError
-                    ? 'Синхронізація тимчасово недоступна'
-                    : journal.pendingCount
-                      ? `Змін очікує: ${journal.pendingCount}`
-                      : 'Дані синхронізовано'}
-            </Note>
-          </View>
-          <Action text="Учасники й запрошення" icon="people-outline" variant="secondary" onPress={openFamily} />
-        </Panel>
-        <Panel style={{ gap: space[3] }}>
-          <SectionTitle>monobank</SectionTitle>
-          <Note>Імпорт проведених списань прямо з виписки.</Note>
-          <Action
-            text="Підключення monobank"
-            icon="card-outline"
-            variant="secondary"
-            onPress={() => setEditor({ mode: 'mono' })}
-          />
-        </Panel>
-        <Panel style={{ gap: space[3] }}>
-          <SectionTitle>Сканування чеків</SectionTitle>
-          <QuotaStatus scanner={scanner} details />
-        </Panel>
-      </ScrollView>
-    );
+    if (tab === 'journal') return <JournalTab
+      today={today} period={period} rangeLabel={displayPeriod(range, period)} cents={summary.cents}
+      byCategory={summary.byCategory}
+      budget={period === 'month' && budget !== null ? { spent: summary.cents, amount: budget } : null}
+      monthAverage={period === 'year' && shownMonths ? summary.cents / shownMonths : null}
+      items={summary.items} category={category} drafts={journal.drafts} conflict={journal.conflict} online={online}
+      status={{
+        icon: synced ? 'cloud-done-outline' : journal.syncError ? 'alert-circle-outline'
+          : journal.pendingCount && online ? 'cloud-upload-outline' : 'cloud-offline-outline',
+        label: statusText,
+      }}
+      onPeriod={(value) => { setPeriod(value); setOffset(0); setCategory(null); }}
+      onPrevious={previous === undefined ? undefined : () => setOffset(previous)}
+      onNext={next === undefined ? undefined : () => setOffset(next)}
+      onCategory={setCategory} onOpen={setDetail}
+      onOpenDraft={(draft) => setEditor({ mode: 'manual', draft })}
+      onClearConflict={journal.clearConflict} onStatus={() => setTab('family')} bottomInset={bottomInset}
+    />;
+    if (tab === 'budget') return <BudgetTab
+      view={budgetView} onView={setBudgetView} bottomInset={bottomInset}
+      month={{
+        ...monthSummary, label: displayPeriod(month, 'month'),
+        name: displayPeriod(month, 'month').split(' ')[0], budget,
+        editable: month.start === dateRange(today, 'month').start,
+        onPrevious: monthNeighbours.previous === undefined ? undefined
+          : () => { setPeriod('month'); setOffset(monthNeighbours.previous!); },
+        onNext: monthNeighbours.next === undefined ? undefined
+          : () => { setPeriod('month'); setOffset(monthNeighbours.next!); },
+        onEditBudget: () => setBudgetForm(true),
+      }}
+      year={{
+        ...yearSummary, label: displayPeriod(yearRange, 'year'), months: yearMonths, budget: yearBudget,
+        current: thisYear ? Number(today.slice(5, 7)) - 1 : null,
+        onPrevious: yearNeighbours.previous === undefined ? undefined : () => setYearOffset(yearNeighbours.previous!),
+        onNext: yearNeighbours.next === undefined ? undefined : () => setYearOffset(yearNeighbours.next!),
+        onMonth: (index) => {
+          const start = yearRange.start.slice(0, 4) + '-' + String(index + 1).padStart(2, '0') + '-01';
+          if (start <= today) showMonth(start);
+        },
+      }}
+      onCategory={(key, view) => {
+        if (view === 'month') showMonth(month.start, key);
+        else {
+          setPeriod('year');
+          setOffset(yearOffset);
+          setCategory(key);
+          setTab('journal');
+        }
+      }}
+    />;
+    if (tab === 'search') return <SearchTab
+      query={query} onQuery={setQuery} range={searchRange} onRange={setSearchRange} category={searchCategory}
+      onCategory={setSearchCategory} results={results} onOpen={setDetail} bottomInset={bottomInset}
+    />;
+    return <FamilyTab status={statusText} synced={synced} failed={Boolean(journal.syncError)} openFamily={openFamily}
+      openMono={() => setEditor({ mode: 'mono' })} scanner={scanner} bottomInset={bottomInset} />;
   }
-  const detailTitle = detail?.main.purchase?.merchant || detail?.main.note || 'Покупка';
-  const detailContent = detail && (
-    <>
-      <Price cents={detail.linked.reduce((sum, row) => sum + row.amountCents, 0)} />
-      <Note>{displayDate(detail.main.spentOn)}</Note>
-      {detail.main.purchase && detail.main.purchase.currency !== 'EUR' && (
-        <Note>
-          Оригінал: {formatMoney(detail.main.purchase.originalMinor, detail.main.purchase.currency)}.{' '}
-          {detail.main.purchase.rate?.source === 'historical'
-            ? 'За збереженою сумою.'
-            : detail.main.purchase.rate?.source
-              ? 'Курс ' + detail.main.purchase.rate.source + '.'
-              : ''}
-        </Note>
-      )}
-      {detail.main.receiptRef && <Note>Квитанція monobank: {detail.main.receiptRef}</Note>}
-      {!!detail.main.purchase?.lines.length && (
-        <Panel style={{ gap: 0, paddingVertical: space[2] }}>
-          {detail.main.purchase.lines.map((line, i) => (
-            <View
-              key={i}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space[3],
-                minHeight: 64,
-                paddingVertical: space[3],
-                borderTopWidth: i ? 1 : 0,
-                borderColor: palette.outlineVariant,
-              }}
-            >
-              <CategoryIcon category={line.category} />
-              <View style={{ flex: 1, gap: space[1] }}>
-                <Text style={[type.bodyStrong, { color: palette.onSurface }]}>{line.name}</Text>
-                <Text style={[type.caption, { color: palette.onSurfaceMuted }]}>
-                  {categories[line.category]}
-                  {line.measure ? ', ' + measureText(line.measure) : ''}
-                </Text>
-              </View>
-              <Text style={[type.amountRow, { color: palette.onSurface }]}>{formatEuros(line.euroCents)}</Text>
-            </View>
-          ))}
-        </Panel>
-      )}
-      {detail.main.purchase?.monoKey && !detail.main.purchase.photoKey && (
-        <Action
-          text="Додати фото чека"
-          icon="camera-outline"
-          onPress={() => {
-            setEditor({ mode: 'photo', bank: detail.main });
-            setDetail(undefined);
-          }}
-        />
-      )}
-      {detail.linked.length > 1 ? (
-        detail.linked.map((row) => (
-          <Action
-            key={row.id}
-            text={(row.note || categories[row.category]) + ', ' + formatEuros(row.amountCents)}
-            variant="secondary"
-            onPress={() => {
-              setLegacy(row);
-              setDetail(undefined);
-            }}
-          />
-        ))
-      ) : (
-        <Action
-          text="Редагувати"
-          variant="secondary"
-          onPress={() => {
-            if (detail.main.purchase) setEditor({ editing: detail.main });
-            else setLegacy(detail.main);
-            setDetail(undefined);
-          }}
-        />
-      )}
-    </>
-  );
-  const snackbar = notice && (
-    <Snackbar
-      message={notice.text}
-      bottom={Platform.OS === 'ios' ? 96 : tab === 'journal' ? space[4] + size.fab + space[4] : space[4]}
-      action={
-        recentPurchase
-          ? {
-              label: 'Змінити',
-              onPress: () => {
-                setNotice(undefined);
-                if (recentPurchase.purchase) setEditor({ editing: recentPurchase });
-                else setLegacy(recentPurchase);
-              },
-            }
-          : undefined
-      }
-    />
-  );
-  return (
-    <View style={screenStyle}>
-      <Navigation
-        overlay={Platform.OS === 'ios' ? undefined : snackbar}
-        tab={tab}
-        select={setTab}
-        content={content}
-        query={setQuery}
-        detail={detailContent}
-        detailTitle={detailTitle}
-        detailTab={detailTab}
-        dismissDetail={() => setDetail(undefined)}
-      />
-      {Platform.OS === 'ios' && snackbar}
-      {editor && (
-        <ImportSheet
-          account={account}
-          family={family}
-          online={online}
-          scanner={scanner}
-          expenses={journal.expenses}
-          initialMode={editor.mode}
-          initialCategory={editor.category}
-          focusAmount={editor.focusAmount}
-          editing={editor.editing}
-          pendingDraft={editor.draft}
-          targetBank={editor.bank}
-          onClose={() => setEditor(undefined)}
-          save={save}
-          saveDraft={async (draft) => {
-            await journal.saveDraft(draft);
-            toDate(draft.date);
-          }}
-          replaceDraft={async (draft, next) => {
-            await journal.replaceDraft(draft, next);
-            toDate(next.date);
-          }}
-          finishDraft={async (draft, op) => {
-            await journal.finishDraft(draft, op);
-            if (op.kind !== 'delete') toDate(op.spentOn);
-          }}
-          discardDraft={journal.discardDraft}
-        />
-      )}
-      {legacy && <ExpenseForm expense={legacy} today={today} onSave={save} onClose={() => setLegacy(undefined)} />}
-      {detail && Platform.OS !== 'ios' && (
-        <Sheet title={detailTitle} onClose={() => setDetail(undefined)}>
-          {detailContent}
-        </Sheet>
-      )}
-      {budgetForm && (
-        <BudgetForm
-          month={month.start}
-          amountCents={budget}
-          onSave={journal.saveBudget}
-          onClose={() => setBudgetForm(false)}
-        />
-      )}
+
+  const detailPurchase = detail?.main.purchase;
+  const detailTitle = detailPurchase?.merchant || detail?.main.note || 'Покупка';
+  const detailContent = detail && <>
+    <View style={{ alignItems: 'center', gap: space[1], paddingVertical: space[2] }}>
+      <Amount text={formatEuros(detail.linked.reduce((sum, row) => sum + row.amountCents, 0))} />
+      <Text style={[type.body, { color: palette.onSurfaceMuted, textAlign: 'center' }]}>
+        {displayDate(detail.main.spentOn)}
+        {detailPurchase && detailPurchase.currency !== 'EUR'
+          ? '\n' + formatMoney(detailPurchase.originalMinor, detailPurchase.currency) + (
+            detailPurchase.rate?.source === 'historical' ? ', за збереженою сумою'
+              : detailPurchase.rate?.source ? ', курс ' + detailPurchase.rate.source : '')
+          : ''}
+      </Text>
+      {detail.main.pending && <Text style={[type.caption, { color: palette.onSurfaceMuted }]}>Поки збережено лише на цьому телефоні</Text>}
     </View>
-  );
+    {detailPurchase?.lines.length ? <ReceiptPaper
+      title={detailTitle}
+      meta={detail.main.receiptRef ? 'Квитанція ' + detail.main.receiptRef : undefined}
+      total={formatEuros(detail.main.amountCents)}
+      items={detailPurchase.lines.map((line, index) => ({
+        key: index, category: line.category, subcategory: line.subcategory, amount: formatEuros(line.euroCents),
+        name: line.name + (line.measure ? ', ' + measureText(line.measure) : ''),
+      }))}
+    /> : <ReceiptPaper title={detailTitle} items={detail.linked.map((row) => ({
+      key: row.id, category: row.category, subcategory: row.purchase?.subcategory, amount: formatEuros(row.amountCents),
+      name: row.note || row.purchase?.merchant || 'Покупка',
+    }))} meta={detail.main.receiptRef ? 'Квитанція ' + detail.main.receiptRef : undefined} />}
+    {detailPurchase?.monoKey && !detailPurchase.photoKey && <Action text="Додати фото чека" icon="camera-outline"
+      onPress={() => { setEditor({ mode: 'photo', bank: detail.main }); setDetail(undefined); }} />}
+    {detail.linked.length > 1 ? detail.linked.map((row) => <Action key={row.id} variant="secondary"
+      text={'Змінити: ' + (row.note || formatEuros(row.amountCents))}
+      onPress={() => { setLegacy(row); setDetail(undefined); }} />)
+      : <Action text="Редагувати" icon="create-outline" variant="secondary" onPress={() => {
+        if (detail.main.purchase) setEditor({ editing: detail.main });
+        else setLegacy(detail.main);
+        setDetail(undefined);
+      }} />}
+  </>;
+
+  return <View style={{ flex: 1, backgroundColor: palette.background }}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1 }}>
+      {content()}
+      {notice && <Snackbar message={notice.text} bottom={space[4]} action={recentPurchase ? {
+        label: 'Змінити',
+        onPress: () => {
+          setNotice(undefined);
+          if (recentPurchase.purchase) setEditor({ editing: recentPurchase });
+          else setLegacy(recentPurchase);
+        },
+      } : undefined} />}
+    </SafeAreaView>
+    <TabBar items={navItems} value={tab} onSelect={setTab} onAdd={() => setAdding(true)} addLabel="Додати покупку" />
+    {adding && <AddSheet templates={templates} onClose={() => setAdding(false)}
+      onSelect={(mode) => { setAdding(false); setEditor({ mode, focusAmount: mode === 'manual' }); }}
+      onRepeat={(template) => { setAdding(false); setEditor({ mode: 'manual', template, focusAmount: true }); }} />}
+    {editor && <ImportSheet
+      account={account} family={family} online={online} scanner={scanner} expenses={journal.expenses}
+      initialMode={editor.mode} initialCategory={editor.category} template={editor.template}
+      focusAmount={editor.focusAmount} editing={editor.editing} pendingDraft={editor.draft} targetBank={editor.bank}
+      onClose={() => setEditor(undefined)} save={save}
+      saveDraft={async (draft) => { await journal.saveDraft(draft); toDate(draft.date); }}
+      replaceDraft={async (draft, value) => { await journal.replaceDraft(draft, value); toDate(value.date); }}
+      finishDraft={async (draft, op) => { await journal.finishDraft(draft, op); if (op.kind !== 'delete') toDate(op.spentOn); }}
+      discardDraft={journal.discardDraft}
+    />}
+    {legacy && <ExpenseForm expense={legacy} today={today} onSave={save} onClose={() => setLegacy(undefined)} />}
+    {detail && <Sheet title={detailTitle} onClose={() => setDetail(undefined)}>{detailContent}</Sheet>}
+    {budgetForm && <BudgetForm month={month.start} amountCents={budget} onSave={journal.saveBudget}
+      onClose={() => setBudgetForm(false)} />}
+  </View>;
 }

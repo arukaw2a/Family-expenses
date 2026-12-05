@@ -4,7 +4,7 @@ import { URL } from 'node:url';
 
 import { allocate, parseMinor, paymentCandidates, pricedPurchase, searchPurchases } from '../src/purchase.ts';
 import { exchangeRate } from '../src/exchange.ts';
-import { validateReceipt } from '../supabase/functions/_shared/receipt-v1.ts';
+import { validateReceipt } from '../supabase/functions/_shared/receipt-v2.ts';
 import type { Expense } from '../src/domain.ts';
 
 const today = '2026-12-05';
@@ -16,9 +16,9 @@ const raw = {
   total: '120.00',
   flags: [],
   items: [
-    { name: 'Яблука', amount: '40.00', quantity: '0.720', unit: 'kg', category: 'groceries' },
-    { name: 'Сік', amount: '40', quantity: '250', unit: 'ml', category: 'groceries' },
-    { name: 'Проїзд', amount: '40', quantity: null, unit: null, category: 'transport' },
+    { name: 'Яблука', amount: '40.00', quantity: '0.720', unit: 'kg', category: 'groceries', subcategory: 'produce' },
+    { name: 'Сік', amount: '40', quantity: '250', unit: 'ml', category: 'groceries', subcategory: 'drinks' },
+    { name: 'Проїзд', amount: '40', quantity: null, unit: null, category: 'transport', subcategory: null },
   ],
 };
 test('receipt contract rejects invented prices for unrelated photos and invalid field pairs', () => {
@@ -30,6 +30,10 @@ test('receipt contract rejects invented prices for unrelated photos and invalid 
   assert.throws(() => validateReceipt({ ...raw, extra: 'unknown' }), /schema/);
   assert.throws(() => validateReceipt({ ...raw, date: '2026-02-31' }), /schema/);
   assert.throws(() => validateReceipt({ ...raw, items: [{ ...raw.items[0], unit: null }] }), /schema/);
+  // Subcategories: unknown ids are rejected, a subcategory outside groceries is dropped.
+  assert.throws(() => validateReceipt({ ...raw, items: [{ ...raw.items[0], subcategory: 'coffee' }] }), /schema/);
+  assert.equal(validateReceipt({ ...raw, items: [{ ...raw.items[2], subcategory: 'drinks' }] }).items[0].subcategory, null);
+  assert.equal(validateReceipt({ ...raw, items: [{ ...raw.items[0], category: 'cafe', subcategory: null }] }).items[0].category, 'cafe');
 });
 test('allocation preserves the booked sum and handles different currency scales', () => {
   assert.deepEqual(allocate([4000, 4000, 4000], 301), [101, 100, 100]);
@@ -131,7 +135,7 @@ test('a full monobank page offers the older part of the 30-day window without re
   assert.equal(merged.at(-1)?.id, 'n' + MONO_PAGE);
 });
 
-test('all 30 annotated PNGs exist and their expected responses satisfy receipt-v1', async () => {
+test('all 30 annotated PNGs exist and their expected responses satisfy receipt-v2', async () => {
   const { readFile } = await import('node:fs/promises');
   const folder = new URL('../supabase/functions/_shared/fixtures/', import.meta.url);
   const items = JSON.parse(await readFile(new URL('expected.json', folder), 'utf8'));

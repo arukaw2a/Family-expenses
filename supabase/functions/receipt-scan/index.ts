@@ -1,8 +1,8 @@
-import { validateReceipt } from '../_shared/receipt-v1.ts';
+import { validateReceipt } from '../_shared/receipt-v2.ts';
 import { receiptCompletion } from '../_shared/groq.ts';
 import { forecast, reservation } from '../_shared/quota.ts';
 import type { Ledger as Forecast } from '../_shared/quota.ts';
-import type { Receipt } from '../_shared/receipt-v1.ts';
+import type { Receipt } from '../_shared/receipt-v2.ts';
 
 const url = Deno.env.get('SUPABASE_URL');
 const anon =

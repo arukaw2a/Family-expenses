@@ -1,6 +1,32 @@
-export const version = 'receipt-v1';
+export const version = 'receipt-v2';
 export const documentTypes = ['receipt', 'payment', 'products', 'unreadable', 'unrelated'] as const;
-export const receiptCategories = ['groceries', 'home', 'transport', 'leisure', 'other'] as const;
+export const receiptCategories = [
+  'groceries',
+  'cafe',
+  'home',
+  'bills',
+  'transport',
+  'health',
+  'kids',
+  'clothes',
+  'leisure',
+  'pets',
+  'beauty',
+  'travel',
+  'gifts',
+  'other',
+] as const;
+export const receiptSubcategories = [
+  'produce',
+  'meat',
+  'dairy',
+  'bakery',
+  'pantry',
+  'sweets',
+  'drinks',
+  'frozen',
+  'other',
+] as const;
 export const receiptUnits = ['pcs', 'kg', 'g', 'l', 'ml', 'm', 'pack'] as const;
 export const receiptFlags = ['multiple_receipts', 'order_discount', 'refund', 'cropped', 'ambiguous'] as const;
 export type Receipt = {
@@ -14,6 +40,7 @@ export type Receipt = {
     amount: string | null;
     quantity: string | null;
     category: (typeof receiptCategories)[number];
+    subcategory: (typeof receiptSubcategories)[number] | null;
     unit: (typeof receiptUnits)[number] | null;
   }[];
   flags: (typeof receiptFlags)[number][];
@@ -34,6 +61,7 @@ export const schema = schemaObject({
       name: nullable,
       amount: nullable,
       category: { type: 'string', enum: receiptCategories },
+      subcategory: { type: ['string', 'null'], enum: [...receiptSubcategories, null] },
       quantity: nullable,
       unit: { type: ['string', 'null'], enum: [...receiptUnits, null] },
     }),
@@ -90,12 +118,33 @@ quantity и unit заполняй вместе, когда количество 
 
 КАТЕГОРИИ
 Присвой категорию каждой понятной позиции по самому товару или услуге:
-groceries — продукты и напитки для дома;
-home — бытовая химия, посуда, уборка, ремонт и товары для дома;
-transport — проезд, такси, топливо и парковка;
-leisure — кафе, рестораны, кино, игры и развлечения;
+groceries — продукты питания и напитки для дома из магазина;
+cafe — готовая еда и напитки в кафе, ресторане, кофейне, доставка еды;
+home — бытовая химия, посуда, уборка, ремонт, мебель и товары для дома;
+bills — коммунальные услуги, связь, интернет, подписки и регулярные платежи;
+transport — проезд, такси, топливо, парковка и обслуживание авто;
+health — аптека, лекарства, врачи, анализы и медицинские товары;
+kids — детские товары, игрушки, подгузники, детское питание, кружки;
+clothes — одежда, обувь и аксессуары;
+leisure — кино, театр, игры, книги, спорт, хобби и развлечения;
+pets — корм и товары для животных, ветеринар;
+beauty — косметика, гигиена, шампунь, парикмахерская и уход за собой;
+travel — билеты на поезд дальнего следования и самолёт, отели, туры;
+gifts — подарки, цветы, подарочные карты;
 other — прочее или недостаточно данных для выбора.
 В смешанном чеке классифицируй каждую строку отдельно.
+
+ПОДКАТЕГОРИИ ПРОДУКТОВ
+subcategory заполняй только для category=groceries, иначе null:
+produce — овощи, фрукты, зелень, грибы, орехи;
+meat — мясо, птица, рыба, морепродукты, колбасы;
+dairy — молоко, сыр, йогурт, кефир, масло, яйца;
+bakery — хлеб, батоны, булочки, выпечка;
+pantry — крупы, макароны, мука, сахар, соль, масло растительное, консервы, соусы, специи;
+sweets — конфеты, шоколад, печенье, чипсы, снеки;
+drinks — вода, соки, газировка, чай, кофе, алкоголь;
+frozen — замороженные продукты, пельмени, мороженое;
+other — продукты, которые не подходят ни к одной подкатегории.
 
 ОСОБЫЕ СЛУЧАИ
 Для payment верни видимые сведения о платеже и items=[].
@@ -106,7 +155,7 @@ other — прочее или недостаточно данных для вы�
 Если поле спорное, оставь null и флаг ambiguous. Не придумывай данные
 для прохождения проверки.`;
 export const userPrompt =
-  'Разбери приложенное изображение по правилам receipt-v1.\nВерни только объект по схеме receipt_extract_v1.';
+  'Разбери приложенное изображение по правилам receipt-v2.\nВерни только объект по схеме receipt_extract_v2.';
 
 function object(value: unknown, keys: string[]): Record<string, unknown> {
   if (
@@ -146,16 +195,19 @@ export function validateReceipt(value: unknown): Receipt {
     throw new Error('schema');
   const money = /^-?\d{1,9}(?:\.\d{1,3})?$/;
   const items = row.items.map((value) => {
-    const line = object(value, ['name', 'amount', 'category', 'quantity', 'unit']);
+    const line = object(value, ['name', 'amount', 'category', 'subcategory', 'quantity', 'unit']);
     const quantity = field(line.quantity, 13, /^\d{1,6}(?:\.\d{1,6})?$/);
     const unit = line.unit === null ? null : choice(line.unit, receiptUnits);
     if ((quantity === null) !== (unit === null) || (quantity && Number(quantity) <= 0)) throw new Error('schema');
     const amount = field(line.amount, 14, money);
+    const category = choice(line.category, receiptCategories);
     if (amount?.startsWith('-') && !flags.includes('refund')) throw new Error('schema');
     return {
       name: field(line.name, 120),
       amount: documentType === 'products' ? null : amount,
-      category: choice(line.category, receiptCategories),
+      category,
+      // A subcategory outside groceries is dropped rather than failing the whole receipt.
+      subcategory: category === 'groceries' && line.subcategory !== null ? choice(line.subcategory, receiptSubcategories) : null,
       quantity,
       unit,
     };

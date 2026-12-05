@@ -6,7 +6,7 @@
     "scheme": "familyexpenses",
     "platforms": ["android", "ios"],
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "app.familyexpenses.mobile",
