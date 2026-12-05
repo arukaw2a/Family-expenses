@@ -128,5 +128,10 @@
    - переключатель периода и вывод в [src/Journal.tsx](src/Journal.tsx);
    - итоги по месяцам внутри года: решить, нужен ли график по месяцам или хватит списка;
    - для большой истории проверить скорость выборки за год из локальной SQLite.
+3. **Умный адаптивный прогноз лимита фото на день.** Сейчас приложение показывает «≈ N фото доступно сьогодні для родини». Нужен прогноз, который подстраивается под реальное использование. На каких данных он строится и остальные вопросы решим отдельно. Что затронет:
+   - текущая оценка — `estimatePhotos` в [supabase/functions/_shared/quota.ts](supabase/functions/_shared/quota.ts): остаток токенов делится на 75-й перцентиль расхода по прошлым сканам, а до пяти сканов берётся 4000 токенов;
+   - дневные лимиты Groq задаются в [supabase/functions/receipt-scan/index.ts](supabase/functions/receipt-scan/index.ts) через `GROQ_DAILY_REQUESTS` и `GROQ_DAILY_TOKENS`;
+   - учёт расхода хранится в миграции `20261205100000_receipt_quota.sql`;
+   - вывод и кэш оценки находятся в `QuotaStatus` в [src/receiptScan.tsx](src/receiptScan.tsx).
 
 Целевой репозиторий: [arukaw2a/Family-expenses](https://github.com/arukaw2a/Family-expenses).
