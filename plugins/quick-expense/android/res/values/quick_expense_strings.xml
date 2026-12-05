@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_expenses_name">Сімейні витрати</string>
+    <string name="quick_add_expense">Записати витрату</string>
+    <string name="quick_widget_description">Швидко відкрийте форму витрати з домашнього екрана.</string>
+    <string name="quick_widget_settings">Категорії віджета</string>
+    <string name="quick_first_category">Перша категорія</string>
+    <string name="quick_second_category">Друга категорія</string>
+    <string name="quick_groceries">Продукти</string>
+    <string name="quick_home">Дім</string>
+    <string name="quick_transport">Транспорт</string>
+    <string name="quick_leisure">Дозвілля</string>
+    <string name="quick_other">Інше</string>
+    <string name="quick_save">Зберегти</string>
+    <string name="quick_cancel">Скасувати</string>
+</resources>

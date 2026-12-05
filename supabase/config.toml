@@ -1,0 +1,4 @@
+project_id = "family-expenses"
+
+[functions.receipt-scan]
+verify_jwt = false

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="24dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/quick_widget_settings" android:textSize="24sp" android:textStyle="bold"
+            android:layout_marginBottom="24dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:labelFor="@id/quick_expense_pick_first" android:text="@string/quick_first_category" />
+        <Spinner android:id="@+id/quick_expense_pick_first" android:layout_width="match_parent"
+            android:layout_height="48dp" android:layout_marginBottom="12dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:labelFor="@id/quick_expense_pick_second" android:text="@string/quick_second_category" />
+        <Spinner android:id="@+id/quick_expense_pick_second" android:layout_width="match_parent"
+            android:layout_height="48dp" android:layout_marginBottom="16dp" />
+        <Button android:id="@+id/quick_expense_save" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/quick_save" />
+        <Button android:id="@+id/quick_expense_cancel" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/quick_cancel" />
+    </LinearLayout>
+</ScrollView>

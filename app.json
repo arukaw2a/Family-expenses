@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "FamilyExpenses",
+    "slug": "family-expenses",
+    "version": "0.1.0",
+    "scheme": "familyexpenses",
+    "platforms": ["android", "ios"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "app.familyexpenses.mobile",
+      "infoPlist": {
+        "CFBundleDisplayName": "Сімейні витрати"
+      }
+    },
+    "android": {
+      "package": "app.familyexpenses.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#226254"
+      }
+    },
+    "plugins": ["expo-secure-store", "@react-native-community/datetimepicker", ["expo-image-picker", {
+      "cameraPermission": "Дозвольте сфотографувати чек.",
+      "photosPermission": "Дозвольте вибрати фото чека.",
+      "microphonePermission": false
+    }], "./plugins/with-quick-expense-widget.cjs"],
+    "extra": {
+      "eas": {
+        "projectId": "799a56f7-e9bc-4595-b515-05663ee0e0bd"
+      }
+    }
+  }
+}

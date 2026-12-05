@@ -1,0 +1,42 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сімейні витрати · прототип</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--bg:#f4f3ef;--ink:#17201f;--muted:#586763;--accent:#226254;--mint:#dceee2;--line:#dce4df}
+@media(prefers-color-scheme:dark){:root{--paper:#202927;--bg:#141b19;--ink:#f0f7f3;--muted:#b0c2ba;--accent:#b4e5cf;--mint:#214033;--line:#33443d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+main{width:min(100%,480px);margin:auto;min-height:100dvh;padding:48px 22px 110px}h1{font-size:38px;letter-spacing:-.05em;margin:8px 0 24px}h2{font-size:20px}
+p,small,label{color:var(--muted)}button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:10px 14px}button:hover{border-color:var(--accent)}
+.primary{background:var(--accent);color:var(--paper);font-weight:bold;width:100%;margin-block:10px}.panel{padding:18px;border-radius:22px;background:var(--paper);margin:12px 0}.summary{background:var(--mint)}.amount{font-size:48px;letter-spacing:-.06em;font-weight:730;font-variant-numeric:tabular-nums}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.tag{border-radius:9px;background:var(--mint);padding:4px 8px;font-size:13px}.select{width:100%;text-align:left;margin:6px 0}label{display:grid;gap:6px;margin:12px 0}input{width:100%;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:14px}.seg{display:flex;gap:8px}.seg button{flex:1}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,480px);display:flex;gap:4px;padding:10px 12px 18px;background:var(--paper);border-top:1px solid var(--line)}nav button{flex:1;border:0;padding:8px 4px}nav button[aria-current]{background:var(--mint);color:var(--accent);font-weight:bold}
+</style>
+<main id="screen"></main>
+<nav aria-label="Розділи"><button data-go="journal">Журнал</button><button data-go="search">Пошук</button><button data-go="budget">Бюджет</button><button data-go="family">Сім’я</button></nav>
+<script>
+const entries=[{name:'Сільпо',amount:11.86,items:['Молоко 1 л · 1 шт.','Яблука · 0,72 кг']},{name:'Метро',amount:1.04,items:['Проїзд']}];
+const el=document.querySelector('#screen');
+const eur=n=>new Intl.NumberFormat('uk',{style:'currency',currency:'EUR'}).format(n);
+const total=()=>entries.reduce((sum,row)=>sum+row.amount,0);
+const write=text=>{const span=document.createElement('span');span.textContent=text;return span.innerHTML;};
+const row=e=>'<button class="select" data-item="'+entries.indexOf(e)+'">'+write(e.name)+' · '+eur(e.amount)+'</button>';
+const views={
+ journal:()=>'<h1>Журнал</h1><div class="seg"><button data-period="day">День</button><button data-period="week">Тиждень</button><button data-period="month">Місяць</button></div><div class="panel summary"><small id="range">Витрачено за місяць</small><div class="amount">'+eur(total())+'</div></div><button class="primary" data-go="add">＋ Додати покупку</button><h2>Сьогодні</h2>'+entries.map(row).join(''),
+ add:()=>'<h1>Додати покупку</h1><button class="select" data-go="manual">Ввести вручну</button><button class="select" data-go="photo">Фото або скриншот чека</button><button class="select" data-go="bank">Виписка monobank</button>',
+ manual:()=>'<h1>Покупка</h1><form id="manual"><label>Магазин<input name="merchant" required placeholder="Назва"></label><label>Сума в EUR<input name="amount" required type="number" step=".01" min=".01"></label><button class="primary">Зберегти</button></form>',
+ bank:()=>'<h1>monobank</h1><div class="panel"><div class="row"><strong>Сільпо</strong><strong>499,90 ₴</strong></div><button class="primary" data-go="photo">Додати фото чека</button></div>',
+ photo:()=>'<h1>Сканувати чек</h1><div class="panel"><strong>≈ 18 фото доступно сьогодні для родини</strong><p>Довгі чеки можуть витрачати більше ліміту.</p></div><button class="primary" data-go="review">Розпізнати демонстраційне фото</button>',
+ review:()=>'<h1>Перевірка чека</h1><div class="panel"><div class="row"><span>Платіж у monobank</span><strong>499,90 ₴</strong></div><div class="row"><span>Чек</span><strong>499,90 ₴</strong></div><div class="row"><span>Молоко 1 л · 2 шт.</span><span>Продукти</span></div><div class="row"><span>Засіб для миття</span><span>Дім</span></div><p>Разом у журналі · '+eur(11.86)+'</p></div><button class="primary" id="attach">Підтвердити покупку</button>',
+ search:()=>'<h1>Пошук</h1><label>Товар, магазин або нотатка<input id="query" type="search" placeholder="Наприклад, молоко"></label><section id="hits">'+entries.map(row).join('')+'</section>',
+ budget:()=>'<h1>Бюджет</h1><div class="panel summary"><small>Залишилося до орієнтира</small><div class="amount">'+eur(300-total())+'</div><progress max="300" value="'+total()+'"></progress></div>',
+ family:()=>'<h1>Сім’я</h1><div class="panel"><strong>Спільний журнал</strong><p>Дані синхронізовано</p><button data-go="bank">monobank</button><button data-go="photo">Ліміт фото</button></div>'
+};
+function go(page){el.innerHTML=views[page]();document.querySelectorAll('nav button').forEach(button=>button.toggleAttribute('aria-current',button.dataset.go===page));window.scrollTo(0,0)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go)go(b.dataset.go);
+ if(b.dataset.period)document.querySelector('#range').textContent='Витрачено за '+({month:'місяць',week:'тиждень',day:'день'})[b.dataset.period];
+ if(b.id==='attach'){entries[0]={name:'Сільпо',amount:11.86,items:['Молоко 1 л · 2 шт.','Засіб для миття']};go('journal')}
+ if(b.dataset.item!==undefined){const item=entries[Number(b.dataset.item)];el.innerHTML='<button data-go="journal">Назад</button><h1>'+write(item.name)+'</h1><div class="amount">'+eur(item.amount)+'</div>'+item.items.map(i=>'<div class="row">'+write(i)+'</div>').join('')}
+});
+document.addEventListener('input',e=>{if(e.target.id==='query')document.querySelector('#hits').innerHTML=entries.filter(item=>[item.name,...item.items].join(' ').toLowerCase().includes(e.target.value.toLowerCase())).map(row).join('')||'<p>Нічого не знайдено.</p>'});
+document.addEventListener('submit',e=>{e.preventDefault();const data=new FormData(e.target);entries.push({name:data.get('merchant'),amount:Number(data.get('amount')),items:[]});go('journal')});
+go('journal');
+</script>
+</html>

@@ -1,0 +1,22 @@
+node_modules/
+.expo/
+dist/
+/android/
+/ios/
+/*.apk
+.env
+.env.*
+!.env.example
+/data.env
+*.p8
+*.tsbuildinfo
+.DS_Store
+
+# Local deployment and signing credentials
+/supabase/.temp/
+/supabase/.branches/
+credentials.json
+*.jks
+*.keystore
+*.pem
+*.p12

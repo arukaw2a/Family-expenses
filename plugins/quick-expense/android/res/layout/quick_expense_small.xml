@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/quick_expense_widget_background"
+    android:padding="8dp">
+    <TextView android:id="@+id/quick_expense_main"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center" android:text="@string/quick_add_expense"
+        android:textColor="#DCEEE2" android:textSize="16sp" android:textStyle="bold" />
+</FrameLayout>

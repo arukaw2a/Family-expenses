@@ -1,0 +1,364 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { URL } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import { dateRange, displayPeriod, monthlyBudget, offsetForDate, parseEuros, summarizePeriod, todayIn } from '../src/domain.ts';
+import type { BudgetOperation, Family, JournalSyncResponse, Operation, SyncResponse } from '../src/domain.ts';
+import { LocalStore } from '../src/localStore.ts';
+import type { SqlDatabase, SqlValue, SyncBatch } from '../src/localStore.ts';
+import { parseQuickExpense } from '../src/quickExpense.ts';
+
+function sqlite(path = ':memory:') {
+  const db = new DatabaseSync(path);
+  const adapter: SqlDatabase = {
+    async execAsync(sql) { db.exec(sql); },
+    async runAsync(sql, ...params: SqlValue[]) { db.prepare(sql).run(...params); },
+    async getFirstAsync<T>(sql: string, ...params: SqlValue[]) {
+      const row = db.prepare(sql).get(...params);
+      return row ? { ...row } as T : null;
+    },
+    async getAllAsync<T>(sql: string, ...params: SqlValue[]) {
+      return db.prepare(sql).all(...params) as T[];
+    },
+    async withExclusiveTransactionAsync(task) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        await task(adapter);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  return { db, store: new LocalStore(adapter) };
+}
+
+test('amounts stay in cents and calendar periods follow the family time zone', () => {
+  assert.equal(parseEuros('24,50'), 2450);
+  assert.equal(parseEuros('3.2'), 320);
+  assert.equal(parseEuros('0.009'), null);
+  assert.equal(parseEuros('0'), null);
+  assert.equal(parseEuros('1000000'), null);
+  assert.equal(todayIn('Europe/Kyiv', new Date('2026-12-03T22:30:00Z')), '2026-12-04');
+  assert.deepEqual(dateRange('2027-01-03', 'week'), { start: '2026-12-28', end: '2027-01-04' });
+  assert.deepEqual(dateRange('2024-03-31', 'month', -1), { start: '2024-02-01', end: '2024-03-01' });
+  assert.equal(offsetForDate('2026-12-04', 'week', '2026-11-29'), -1);
+  assert.equal(offsetForDate('2026-12-04', 'month', '2025-11-29'), -13);
+  assert.match(displayPeriod(dateRange('2026-12-04', 'month'), 'month'), /^Грудень 2026/);
+});
+
+test('widget links preselect a category without handling OAuth or accepting external URLs', () => {
+  assert.deepEqual(parseQuickExpense('familyexpenses://expense/new?category=groceries'), { category: 'groceries' });
+  assert.deepEqual(parseQuickExpense('familyexpenses://expense/new?category=transport'), { category: 'transport' });
+  assert.deepEqual(parseQuickExpense('familyexpenses://expense/new'), {});
+  assert.deepEqual(parseQuickExpense('familyexpenses://expense/new?category=__proto__'), {});
+  assert.equal(parseQuickExpense('familyexpenses://auth/callback?code=example'), null);
+  assert.equal(parseQuickExpense('https://expense/new?category=groceries'), null);
+});
+
+test('two family accounts share local edits, retries, period totals and deletions', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'family-journal-test-'));
+  const server = await PGlite.create();
+  const file = join(directory, 'phone.sqlite');
+  let first = sqlite(file);
+  const second = sqlite();
+  try {
+    await server.exec(`
+      create role anon;
+      create role authenticated;
+      create role service_role;
+      create schema auth;
+      create table auth.users (id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+      $$;
+    `);
+    await server.exec(await readFile(new URL('../supabase/migrations/20261204163352_family_expenses.sql', import.meta.url), 'utf8'));
+    await server.exec(await readFile(new URL('../supabase/migrations/20261204210000_monthly_budget.sql', import.meta.url), 'utf8'));
+
+    await server.exec(await readFile(new URL('../supabase/migrations/20261205090000_receipt_items.sql', import.meta.url), 'utf8'));
+
+    await server.exec(await readFile(new URL('../supabase/migrations/20261205100000_receipt_quota.sql', import.meta.url), 'utf8'));
+
+    const alice = randomUUID();
+    const bob = randomUUID();
+    const stranger = randomUUID();
+    const lateMember = randomUUID();
+    await server.query('insert into auth.users values ($1), ($2), ($3), ($4)', [alice, bob, stranger, lateMember]);
+    await assert.rejects(server.query('select public.get_family()'), /authentication_required/);
+    await server.exec('set role anon');
+    await assert.rejects(server.query('select public.get_family()'), /permission denied/);
+    await assert.rejects(server.query("select public.sync_family_journal_v2(null, 0, '[]', 0, '[]')"), /permission denied/);
+    await server.exec('set role authenticated');
+    await assert.rejects(server.query('select * from tracker_private.expenses'), /permission denied/);
+
+    async function query<T>(user: string, expression: string, params: unknown[] = []) {
+      await server.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+      const { rows } = await server.query<{ result: T }>('select ' + expression + ' as result', params);
+      return rows[0].result;
+    }
+
+    const family = await query<Family>(alice, 'public.create_family($1)', ['Europe/Kyiv']);
+    assert.equal((await query<Family>(alice, 'public.create_family($1)', ['UTC'])).id, family.id);
+    const invitation = await query<{ code: string }>(alice, 'public.get_family_invitation(false)');
+    assert.match(invitation.code, /^[0-9A-F]{4}(-[0-9A-F]{4}){2}$/);
+    assert.deepEqual(await query(bob, 'public.join_family($1)', [invitation.code.toLowerCase()]), family);
+    assert.deepEqual(await query(bob, 'public.get_family()'), family);
+    assert.equal(await query(stranger, 'public.get_family()'), null);
+    await assert.rejects(query(stranger, 'public.sync_family_expenses($1, 0, $2)', [family.id, '[]']), /family_required/);
+    const rotated = await query<{ code: string }>(alice, 'public.get_family_invitation(true)');
+    await assert.rejects(query(lateMember, 'public.join_family($1)', [invitation.code]), /invalid_invite/);
+    assert.deepEqual(await query(lateMember, 'public.join_family($1)', [rotated.code]), family);
+    const anotherFamily = await query<Family>(stranger, 'public.create_family($1)', ['UTC']);
+    assert.deepEqual(await query(stranger, 'public.join_family($1)', [rotated.code]), anotherFamily);
+    await assert.rejects(query(stranger, 'public.sync_family_expenses($1, 0, $2)', [family.id, '[]']), /family_required/);
+
+    function syncJournal(user: string, batch: SyncBatch) {
+      return query<JournalSyncResponse>(user, 'public.sync_family_journal_v3($1, $2, $3, $4, $5)', [
+        family.id, batch.cursor, JSON.stringify(batch.operations), batch.budgetCursor, JSON.stringify(batch.budgetOperations),
+      ]);
+    }
+
+    async function exchange(store: LocalStore, user: string) {
+      const batch = await store.readSyncBatch(user, family.id);
+      const result = await syncJournal(user, batch);
+      await store.applySync(user, family.id, result, batch);
+      return result;
+    }
+
+    const groceries = {
+      id: randomUUID(), expenseId: randomUUID(), kind: 'create', amountCents: 2450,
+      category: 'groceries', spentOn: '2026-12-04', note: 'Продукти на вечерю',
+    } satisfies Operation;
+    const transport = {
+      id: randomUUID(), expenseId: randomUUID(), kind: 'create', amountCents: 320,
+      category: 'transport', spentOn: '2026-12-04', note: '',
+    } satisfies Operation;
+    const today = '2026-12-04';
+    await first.store.initialize();
+    await second.store.initialize();
+    await first.store.setFamily(alice, family);
+    await second.store.setFamily(bob, family);
+    await first.store.enqueue(alice, family.id, groceries);
+    await first.store.enqueue(alice, family.id, transport);
+    // Simulate reopening a v1 phone with an existing expense queue and no budget tables.
+    first.db.exec('DROP TABLE budget_cache; DROP TABLE budget_outbox; DROP TABLE budget_cursors');
+    first.db.close();
+    first = sqlite(file);
+    await first.store.initialize();
+    assert.deepEqual(await first.store.getFamily(alice), family);
+    assert.deepEqual((await first.store.readJournal(stranger, family.id)).expenses, []);
+    const offline = await first.store.readJournal(alice, family.id);
+    assert.equal(offline.pendingCount, 2);
+    assert.ok(offline.expenses.every((expense) => expense.pending));
+    for (const period of ['day', 'week', 'month'] as const) {
+      const summary = summarizePeriod(offline.expenses, dateRange(today, period));
+      assert.equal(summary.cents, 2770);
+      assert.deepEqual(summary.byCategory, { groceries: 2450, home: 0, transport: 320, leisure: 0, other: 0 });
+    }
+    assert.deepEqual((await second.store.readJournal(bob, family.id)).expenses, []);
+
+    const batch = await first.store.readSyncBatch(alice, family.id);
+    const request = [family.id, batch.cursor, JSON.stringify(batch.operations)];
+    const original = await query<SyncResponse>(alice, 'public.sync_family_expenses($1, $2, $3)', request);
+    assert.equal(original.cursor, 2);
+    // Simulate the response being lost after the server commits.
+    assert.deepEqual(await exchange(first.store, alice), { ...original, budgetCursor: 0, budgetChanges: [] });
+    await exchange(second.store, bob);
+    assert.equal((await first.store.readJournal(alice, family.id)).pendingCount, 0);
+    assert.equal((await second.store.readJournal(bob, family.id)).expenses.length, 2);
+    assert.equal(summarizePeriod((await second.store.readJournal(bob, family.id)).expenses, dateRange(today, 'month')).cents, 2770);
+
+    const earlierEdit = { ...groceries, id: randomUUID(), kind: 'update', amountCents: 2700 } satisfies Operation;
+    const laterEdit = { ...earlierEdit, id: randomUUID(), amountCents: 2600, category: 'home', spentOn: '2026-11-29' } satisfies Operation;
+    await first.store.enqueue(alice, family.id, earlierEdit);
+    await second.store.enqueue(bob, family.id, laterEdit);
+    await exchange(first.store, alice);
+    await exchange(second.store, bob);
+    await exchange(first.store, alice);
+    for (const [store, user] of [[first.store, alice], [second.store, bob]] as const) {
+      const { expenses } = await store.readJournal(user, family.id);
+      assert.equal(summarizePeriod(expenses, dateRange(today, 'week')).cents, 320);
+      assert.equal(summarizePeriod(expenses, dateRange(today, 'week', -1)).cents, 2600);
+      assert.equal(summarizePeriod(expenses, dateRange(today, 'week', -1)).byCategory.home, 2600);
+      assert.equal(summarizePeriod(expenses, dateRange(today, 'month')).cents, 320);
+    }
+
+    await first.store.enqueue(alice, family.id, { id: randomUUID(), expenseId: groceries.expenseId, kind: 'delete' });
+    await second.store.enqueue(bob, family.id, { ...laterEdit, id: randomUUID(), amountCents: 900 });
+    const removed = await exchange(first.store, alice);
+    assert.equal((await exchange(second.store, bob)).cursor, removed.cursor);
+    assert.equal((await second.store.readJournal(bob, family.id)).pendingCount, 0);
+    assert.deepEqual((await second.store.readJournal(bob, family.id)).expenses.map((row) => row.id), [transport.expenseId]);
+
+    const invalid = { ...transport, id: randomUUID(), expenseId: randomUUID(), amountCents: -1 };
+    const valid = { ...transport, id: randomUUID(), expenseId: randomUUID() };
+    await assert.rejects(query(alice, 'public.sync_family_expenses($1, $2, $3)', [
+      family.id, removed.cursor, JSON.stringify([valid, invalid]),
+    ]), /check constraint/);
+    assert.deepEqual(await exchange(first.store, alice), { cursor: removed.cursor, changes: [], budgetCursor: 0, budgetChanges: [] });
+
+    const december = '2026-12-01';
+    const january = '2027-01-01';
+    const february = '2027-02-01';
+    const rule = (effectiveMonth: string, amountCents: number | null): BudgetOperation =>
+      ({ id: randomUUID(), effectiveMonth, amountCents });
+    const readBudget = async (store: LocalStore, user: string, month: string) =>
+      monthlyBudget((await store.readJournal(user, family.id)).budgetRules, month);
+
+    await first.store.enqueueBudget(alice, family.id, rule(december, 120_000));
+    first.db.close();
+    first = sqlite(file);
+    await first.store.initialize();
+    assert.equal(await readBudget(first.store, alice, january), 120_000);
+    assert.equal(await readBudget(first.store, stranger, january), null);
+    assert.equal((await first.store.readJournal(alice, family.id)).pendingCount, 1);
+    const firstBudgetBatch = await first.store.readSyncBatch(alice, family.id);
+    await assert.rejects(syncJournal(stranger, firstBudgetBatch), /family_required/);
+    const lostResponse = await syncJournal(alice, firstBudgetBatch);
+    assert.equal(lostResponse.budgetCursor, 1);
+    assert.equal(lostResponse.cursor, removed.cursor);
+    assert.deepEqual(await exchange(first.store, alice), lostResponse);
+    await exchange(second.store, bob);
+    assert.equal(await readBudget(second.store, bob, january), 120_000);
+    assert.equal(await readBudget(second.store, bob, '2026-11-01'), null);
+
+    await first.store.enqueueBudget(alice, family.id, rule(january, 140_000));
+    await second.store.enqueueBudget(bob, family.id, rule(january, 300));
+    await second.store.enqueueBudget(bob, family.id, rule(february, null));
+    await exchange(first.store, alice);
+    const bobResult = await exchange(second.store, bob);
+    await exchange(first.store, alice);
+    assert.equal(bobResult.budgetCursor, 4);
+    assert.equal(await readBudget(first.store, alice, december), 120_000);
+    assert.equal(await readBudget(first.store, alice, january), 300);
+    assert.equal(await readBudget(first.store, alice, february), null);
+    assert.equal(await readBudget(first.store, alice, '2027-03-01'), null);
+
+    // A previous month's queued edit still belongs to that month after reconnecting.
+    await first.store.enqueueBudget(alice, family.id, rule(december, 130_000));
+    await exchange(first.store, alice);
+    await exchange(second.store, bob);
+    assert.equal(await readBudget(second.store, bob, december), 130_000);
+    assert.equal(await readBudget(second.store, bob, january), 300);
+    assert.equal(await readBudget(second.store, bob, february), null);
+    const unchanged = await second.store.readSyncBatch(bob, family.id);
+    await assert.rejects(syncJournal(bob, {
+      ...unchanged, operations: [valid], budgetOperations: [rule(february, -1)],
+    }), /check constraint/);
+    assert.deepEqual(await exchange(second.store, bob), {
+      cursor: removed.cursor, changes: [], budgetCursor: 5, budgetChanges: [],
+    });
+
+    const importRoot = randomUUID(), importBatch = randomUUID();
+    const item = { ...groceries, id:importRoot, expenseId:importRoot, importRoot, importBatch, receiptRef:'TEST-1234', measure:{value:0.72, unit:'kg' as const} };
+    const nextId = randomUUID();
+    const item2 = { ...item, id:nextId, expenseId:nextId, measure:null };
+    await first.store.enqueueImport(alice,family.id,[item,item2]);
+    await exchange(first.store,alice);
+    await exchange(second.store,bob);
+    const received = (await second.store.readJournal(bob,family.id)).expenses.find(row => row.id === importRoot);
+    assert.deepEqual(received?.measure,item.measure);
+    assert.equal(received?.receiptRef,item.receiptRef);
+    // An older phone edits the price without knowing about quantities.
+    await second.store.enqueue(bob,family.id,{ ...groceries,expenseId:importRoot,id:randomUUID(),kind:'update' });
+    await exchange(second.store,bob);
+    assert.deepEqual((await second.store.readJournal(bob,family.id)).expenses.find(row => row.id === importRoot)?.measure,item.measure);
+    const extra = randomUUID();
+    const otherBatch = randomUUID();
+    const concurrent = await syncJournal(alice,{...await first.store.readSyncBatch(alice,family.id),
+      operations:[{...item,importBatch:otherBatch},{...item2,expenseId:extra,id:extra,importBatch:otherBatch}]});
+    assert.ok(!concurrent.changes.some(change => change.id === extra));
+    await assert.rejects(first.store.enqueueImport(alice,family.id,[item,item2]),/вже імпортовано/);
+
+    // Install the purchase upgrade after both phones have existing history and a local outbox.
+    const queued = { ...transport, id:randomUUID(),expenseId:randomUUID(), amountCents:135 };
+    await first.store.enqueue(alice,family.id,queued);
+    const before = (await first.store.readJournal(alice,family.id)).expenses.reduce((sum,row) => sum + row.amountCents,0);
+    await server.exec('reset role');
+    await server.exec(await readFile(new URL('../supabase/migrations/20261205110000_purchases.sql', import.meta.url), 'utf8'));
+    await server.exec('set role authenticated');
+    await first.store.upgradePurchaseCursor(alice,family.id);
+    assert.equal((await first.store.readSyncBatch(alice,family.id)).cursor,0);
+    const v4 = (user: string,batch: SyncBatch) => query<JournalSyncResponse>(user,'public.sync_family_journal_v4($1,$2,$3,$4,$5)',[
+      family.id,batch.cursor,JSON.stringify(batch.operations),batch.budgetCursor,JSON.stringify(batch.budgetOperations),
+    ]);
+    async function syncV4(store: LocalStore,user: string) {
+      const current = await store.readSyncBatch(user,family.id);
+      const changes = await v4(user,current);
+      await store.applySync(user,family.id,changes,current);
+      return changes;
+    }
+    await syncV4(first.store,alice);
+    assert.equal((await first.store.readJournal(alice,family.id)).expenses.reduce((sum,row) => sum + row.amountCents,0),before);
+    const bankId = randomUUID(), photoId = randomUUID(), photoKey = '1'.repeat(64), monoKey = '2'.repeat(64);
+    const bankPurchase = {merchant:'Ринок',currency:'EUR',originalMinor:320,rate:null,lines:[],monoKey};
+    const receiptPurchase = {merchant:'Ринок',currency:'EUR',originalMinor:320,rate:null,photoKey,lines:[
+      {name:'Яблука',originalMinor:220,euroCents:220,category:'groceries' as const,measure:{value:.72,unit:'kg' as const}},
+      {name:'Пакети',originalMinor:100,euroCents:100,category:'home' as const,measure:null},
+    ]};
+    const bankCreate = {...transport,id:randomUUID(),expenseId:bankId,purchase:bankPurchase};
+    const photoCreate = {...transport,id:randomUUID(),expenseId:photoId,purchase:receiptPurchase};
+    await first.store.enqueue(alice,family.id,bankCreate);
+    await second.store.enqueue(bob,family.id,photoCreate);
+    await syncV4(first.store,alice);
+    await syncV4(second.store,bob);
+    const attach = {...bankCreate,id:randomUUID(),kind:'update' as const,mergeExpenseId:photoId,
+      purchase:{...receiptPurchase,monoKey}};
+    await second.store.enqueue(bob,family.id,attach);
+    const linked = await syncV4(second.store,bob);
+    assert.ok(linked.changes.some(change => change.id === photoId && change.deleted));
+    await syncV4(first.store,alice);
+    const state = (await first.store.readJournal(alice,family.id)).expenses.filter(row => (row.id === photoId || row.id === bankId));
+    assert.equal(state.length,1);
+    assert.equal(state[0].amountCents,320);
+    assert.equal(summarizePeriod(state,dateRange(today,'month')).byCategory.groceries,220);
+    const rejected = {...photoCreate,id:randomUUID(),expenseId:randomUUID()};
+    await first.store.enqueue(alice,family.id,rejected);
+    assert.deepEqual((await syncV4(first.store,alice)).conflicts,[rejected.id]);
+
+    const ledgerExpr = 'public.receipt_scan_ledger($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)';
+    const ticket = randomUUID();
+    const params = [family.id,'claim',ticket,'fixture',null,null,null,null,null,2,16000,8000];
+    await assert.rejects(query(alice,ledgerExpr,params),/permission denied/);
+    await server.exec('set role service_role');
+    const ledger = (parameters: unknown[]) => query<{state:string; requests:number; tokens:number; result:unknown}>(alice,ledgerExpr,parameters);
+    assert.equal((await ledger(params)).state,'claimed');
+    assert.equal((await ledger(params)).state,'processing');
+    assert.equal((await ledger(params.map((value,i) => i===2 ? randomUUID() : value))).state,'waiting');
+    const result = JSON.stringify({merchant:'Тест'});
+    await ledger([family.id,'finish',ticket,null,result,4200,1,1000,null,2,16000,8000]);
+    assert.deepEqual((await ledger(params)).result,{merchant:'Тест'});
+    assert.equal((await ledger(params)).requests,1);
+    assert.equal((await ledger([family.id,'status',null,null,null,null,null,null,null,2,16000,8000])).tokens,11800);
+  } finally {
+    first.db.close();
+    second.db.close();
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('imports stay atomic at the sync batch boundary and repeated saves roll back locally', async () => {
+  const { db,store } = sqlite();
+  try {
+    await store.initialize();
+    const create = (): Operation => {
+      const id = randomUUID();
+      return {id,expenseId:id,kind:'create',amountCents:100,category:'home',spentOn:'2026-12-01',note:'Покупка'};
+    };
+    for (let i=0;i<99;i++) await store.enqueue('a','f',create());
+    const batch = randomUUID();
+    const group = [create(),create()].map(row => ({...row, importBatch:batch}));
+    await store.enqueueImport('a','f',group);
+    assert.equal((await store.readSyncBatch('a','f')).operations.length,99);
+    await assert.rejects(store.enqueueImport('a','f',[create(),group[0]]),/вже імпортовано/);
+    assert.equal((await store.readJournal('a','f')).expenses.length,101);
+  } finally {db.close();}
+});
