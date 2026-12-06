@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View,
+  AccessibilityInfo, ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View,
   useWindowDimensions,
 } from 'react-native';
 import type { AccessibilityRole, ImageSourcePropType, PressableProps, StyleProp, ViewStyle } from 'react-native';
@@ -371,13 +371,17 @@ export function Sheet({ title, onClose, onShow, fullScreen, allowSwipe, footer, 
         <IconAction name="chevron-back" label="Закрити" onPress={onClose} />
         <Text style={[s.sheetTitle]} accessibilityRole="header" numberOfLines={2}>{title}</Text>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-        contentContainerStyle={[shared.sheetContent, { paddingHorizontal: gutter }]}>
-        {children}
-      </ScrollView>
-      {footer && <View style={[shared.sheetFooter, { paddingHorizontal: gutter, backgroundColor: c.background, borderColor: c.outlineVariant }]}>
-        <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center' }}>{footer}</View>
-      </View>}
+      {/* The modal window is edge-to-edge (decorFitsSystemWindows = false), so Android does not shrink it for
+          the keyboard: without this padding the lower fields and the footer stay under the keyboard. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          contentContainerStyle={[shared.sheetContent, { paddingHorizontal: gutter }]}>
+          {children}
+        </ScrollView>
+        {footer && <View style={[shared.sheetFooter, { paddingHorizontal: gutter, backgroundColor: c.background, borderColor: c.outlineVariant }]}>
+          <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center' }}>{footer}</View>
+        </View>}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   </Modal>;
 }
