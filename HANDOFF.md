@@ -168,7 +168,7 @@
 - Применена миграция 8 (`20261208090000_categories`), запись добавлена в историю CLI. Существующие записи журнала (1 «Продукти», 4 «Інше») прошли новую проверку.
 - Применена миграция 9 (`20261209090000_receipt_forecast`) 06.12, запись добавлена в историю CLI.
 - Edge Function `receipt-scan` развёрнута (версия 4 от 06.12, `verify_jwt = false`), промпт `receipt-v2`, адаптивный прогноз. Секреты `RECEIPT_FAMILY_ID` и `GROQ_API_KEY` заданы. Порядок выката: сначала миграция, потом функция.
-- EAS: сборка Android `preview` с `versionCode` 2 подписана тем же ключом из EAS (`Build Credentials … (default)`), что и прежний APK. Сборка `935201b5-349b-4fae-9508-008afda0ff01`. Сборка с навигацией по периодам: `a68adbd9-b667-4773-b2de-edf019f4b7c3` (`versionCode` 3). Сборка с дизайн-системой: `6afa1339-e37e-413a-af3d-eb3ee4b87ccc` (`versionCode` 4). Сборка с редизайном и 14 категориями: `e863fa34-0ede-4ce8-be8c-71a9a54c5df6` (`versionCode` 5). Актуальная сборка с адаптивным прогнозом фото и исправлениями ревью: `9a6a2e63-d15d-4a2b-b5ab-02aab53efb7a` (`versionCode` 6), [APK](https://expo.dev/artifacts/eas/JZ9WEB75TBwzHKTLONbuZAmIzi81y-gTjv93ML4W1A8.apk).
+- EAS: сборка Android `preview` с `versionCode` 2 подписана тем же ключом из EAS (`Build Credentials … (default)`), что и прежний APK. Сборка `935201b5-349b-4fae-9508-008afda0ff01`. Сборка с навигацией по периодам: `a68adbd9-b667-4773-b2de-edf019f4b7c3` (`versionCode` 3). Сборка с дизайн-системой: `6afa1339-e37e-413a-af3d-eb3ee4b87ccc` (`versionCode` 4). Сборка с редизайном и 14 категориями: `e863fa34-0ede-4ce8-be8c-71a9a54c5df6` (`versionCode` 5). Сборка с адаптивным прогнозом фото: `9a6a2e63-d15d-4a2b-b5ab-02aab53efb7a` (`versionCode` 6). Актуальная сборка, дополнительно с полями шторок над клавиатурой: `f4d09973-59c9-4eba-bff2-5d74da4af270` (`versionCode` 7), [APK](https://expo.dev/artifacts/eas/2zqaM8wg_CwDeLrOB-omEgrBjbjThzL_PqBiKmSBd_Q.apk).
 
 ## Текущее состояние
 
@@ -239,7 +239,7 @@
 ## Планы
 
 Подкатегории продуктов и годовая история реализованы (см. разделы выше). Дальше:
-- проверить APK `versionCode` 6 на двух телефонах (включая клавиатуру в шторках и фото с камеры);
+- проверить APK `versionCode` 7 на двух телефонах (включая клавиатуру в шторках и фото с камеры);
 - завершить контрольный прогон `receipt-v2` отдельным ключом Groq;
 - «Хто платив»: автор записи на сервере и чипы в журнале и в форме;
 - новые категории в виджете;
